@@ -1,0 +1,406 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>新着チェッカー</title>
+<style>
+  :root{
+    color-scheme:light;
+    --bg:#eeeef1; --bg-top:#e3e3e9;
+    --surface:#ffffff;
+    --surface-2:rgba(0,0,0,.065);
+    --surface-3:rgba(0,0,0,.105);
+    --border:rgba(0,0,0,.15);
+    --border-strong:rgba(0,0,0,.24);
+    --text:#131316; --muted:#4b4b54; --faint:#686872;
+    --accent:#e62117;
+    --primary-bg:#45454e; --primary-text:#ffffff;
+    --seg-bg:rgba(0,0,0,.085); --seg-active:#ffffff;
+    --danger:#c62828; --danger-bg:rgba(230,33,23,.07);
+    --glass:rgba(255,255,255,.84);
+    --shadow-sm:0 1px 2px rgba(16,16,20,.05);
+    --shadow-md:0 1px 2px rgba(16,16,20,.05),0 12px 32px -12px rgba(16,16,20,.16);
+    --shadow-lg:0 2px 6px rgba(16,16,20,.06),0 24px 56px -16px rgba(16,16,20,.28);
+    --radius:18px;
+  }
+  body.dark{
+    color-scheme:dark;
+    --bg:#0b0b0d; --bg-top:#121216;
+    --surface:#1b1b1f;
+    --surface-2:rgba(255,255,255,.095);
+    --surface-3:rgba(255,255,255,.155);
+    --border:rgba(255,255,255,.17);
+    --border-strong:rgba(255,255,255,.28);
+    --text:#fafafa; --muted:#c4c4cd; --faint:#a2a2ad;
+    --accent:#ff5147;
+    --primary-bg:#c9c9d1; --primary-text:#1a1a1e;
+    --seg-bg:rgba(255,255,255,.13); --seg-active:#4d4d57;
+    --danger:#ff7a72; --danger-bg:rgba(255,81,71,.13);
+    --glass:rgba(27,27,31,.85);
+    --shadow-sm:0 1px 2px rgba(0,0,0,.4);
+    --shadow-md:0 1px 2px rgba(0,0,0,.4),0 12px 32px -12px rgba(0,0,0,.6);
+    --shadow-lg:0 2px 6px rgba(0,0,0,.5),0 24px 56px -16px rgba(0,0,0,.75);
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    font-family:"Noto Sans JP",system-ui,-apple-system,"Hiragino Kaku Gothic ProN","Segoe UI",sans-serif;
+    margin:0;color:var(--text);
+    background:linear-gradient(180deg,var(--bg-top),var(--bg) 340px) var(--bg);
+    -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;
+    padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+    transition:background-color .25s ease,color .25s ease;
+  }
+  ::selection{background:var(--accent);color:#fff}
+  :focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
+  .wrap{max-width:1560px;margin:0 auto;padding:0 24px}
+  .muted{color:var(--muted);font-size:13.5px;line-height:1.65}
+
+  /* ---------- floating glass toolbar ---------- */
+  .topbar{position:sticky;top:0;z-index:50;padding:6px 16px 0}
+  .toolbar{
+    position:relative;overflow:hidden;
+    max-width:1560px;margin:0 auto;
+    display:flex;gap:6px;flex-wrap:wrap;align-items:center;min-height:52px;
+    padding:8px 14px 8px 18px;border-radius:16px;
+    background:var(--glass);
+    -webkit-backdrop-filter:blur(18px) saturate(1.7);
+    backdrop-filter:blur(18px) saturate(1.7);
+    border:1px solid var(--border);
+    box-shadow:var(--shadow-md);
+  }
+  .toolbar>*{flex:none}
+  /* 状態表示はオリジナルどおり左で2行（件数／メッセージ）。進捗はバー下端のライン */
+  #status{flex:1 1 260px;min-width:260px;min-height:46px;display:flex;flex-direction:column;justify-content:center;gap:1px}
+  #status .status-line{white-space:nowrap;font-size:14px;font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums;line-height:1.35}
+  #status .status-count{font-size:18px;font-weight:700;color:var(--text);letter-spacing:-.01em}
+  #status .status-batches{margin-left:6px}
+  #status .status-message{font-size:13px;color:var(--muted);line-height:1.35}
+
+  /* ---------- buttons ---------- */
+  button{
+    font:inherit;font-size:14px;font-weight:500;color:var(--text);
+    background:var(--surface-2);border:1px solid var(--border);border-radius:11px;
+    padding:9px 15px;cursor:pointer;white-space:nowrap;
+    transition:background-color .16s ease,transform .12s ease,box-shadow .16s ease,opacity .16s ease;
+  }
+  button:hover{background:var(--surface-3)}
+  button:active{transform:scale(.98)}
+  button.primary{background:var(--primary-bg);color:var(--primary-text);font-weight:600;box-shadow:var(--shadow-sm);border-color:transparent}
+  button.primary:hover{opacity:.86;background:var(--primary-bg)}
+  button:disabled{opacity:.38;cursor:not-allowed;transform:none}
+  /* 上部バーのボタンもUI内（パネル）のボタンと同じ角丸10pxに揃える */
+  #openBatch{border-radius:10px;padding:9px 18px;font-size:15px;max-width:100%}
+  #checkAll,#uncheckAll{border-radius:10px;padding:5px 10px;font-size:12px;color:var(--muted)}
+  #toggleUi{border-radius:10px;padding:9px 14px;font-size:15px;color:var(--muted)}
+  #checkAll:hover,#uncheckAll:hover,#toggleUi:hover{color:var(--text)}
+
+  /* segmented control（枠は内側ボタン10px＋余白3px分だけ大きく）。件数切替以降は右詰め */
+  #batchSizeSwitch{display:flex;gap:2px;margin-left:auto;background:var(--seg-bg);border:1px solid var(--border);border-radius:13px;padding:3px}
+  #batchSizeSwitch button{border:0;border-radius:10px;padding:7px 9px;background:transparent;color:var(--muted);font-size:14px;font-variant-numeric:tabular-nums}
+  #batchSizeSwitch button:hover{color:var(--text);background:transparent}
+  #batchSizeSwitch button.active{background:var(--seg-active);color:var(--text);font-weight:600;box-shadow:var(--shadow-sm)}
+
+  /* ---------- header / controls ---------- */
+  header{padding:16px 0 0}
+  body.ui-hidden #controls{display:none}
+  .title-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  h1{font-size:23px;line-height:1.25;font-weight:700;letter-spacing:-.02em;margin:0}
+  .title-actions{display:flex;gap:6px;flex-wrap:wrap}
+  .title-actions button{border-radius:999px;padding:6px 13px;font-size:13px}
+  #toggleTheme::before{content:"◐";margin-right:6px;color:var(--muted)}
+  #stopWork{color:var(--danger);background:var(--danger-bg);font-weight:600}
+  #stopWork:hover{background:var(--danger-bg);opacity:.82}
+  .lede{color:var(--muted);font-size:13.5px;font-weight:500;line-height:1.55;max-width:1120px;margin:5px 0 0}
+
+  .panels{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px;margin-top:15px}
+  .panel{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:13px 16px 14px;box-shadow:var(--shadow-sm)}
+  .panel h2{font-size:12.5px;line-height:1.4;font-weight:600;color:var(--muted);margin:0 0 9px;display:flex;align-items:center;gap:7px}
+  .panel h2::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--muted)}
+  .panel .row{display:flex;gap:7px;flex-wrap:wrap;align-items:center}
+  .panel .row button{padding:7px 13px;font-size:13.5px;border-radius:10px}
+  .panel .note{display:block;margin-top:9px}
+  .panel .muted{line-height:1.5}
+  #bookmarkStatus{display:flex;align-items:flex-start;gap:8px}
+  #bookmarkStatus::before{content:"";width:7px;height:7px;border-radius:50%;background:#34c759;flex:none;margin-top:7px}
+  #targetFolderSummary{font-weight:600;color:var(--text)}
+  .check-label{display:inline-flex;align-items:center;gap:8px;font-size:13.5px;cursor:pointer;padding:2px 2px}
+  input[type="checkbox"],input[type="radio"]{accent-color:var(--accent);width:18px;height:18px;flex:none;cursor:pointer}
+
+  /* ---------- cards ---------- */
+  #list{max-width:1680px;margin:0 auto;padding:8px 16px 40px;
+  }
+  body:not(.ui-hidden) #list{padding-top:22px}
+  #list{display:grid;grid-template-columns:repeat(auto-fill,minmax(255px,1fr));gap:14px}
+  .item{
+    position:relative;display:flex;flex-direction:column;gap:0;
+    background:var(--surface);border:1px solid var(--border);border-radius:20px;
+    padding:10px;cursor:pointer;box-shadow:var(--shadow-sm);
+    transition:transform .2s cubic-bezier(.22,1,.36,1),box-shadow .2s ease,opacity .2s ease,border-color .2s ease;
+  }
+  .item:hover{transform:translateY(-3px);box-shadow:var(--shadow-md)}
+  .item:has(input:checked){border-color:transparent;box-shadow:0 0 0 2px var(--accent),var(--shadow-md)}
+  .item:has(input:not(:checked)){opacity:.52}
+  .item:has(input:not(:checked)) .thumb-wrap svg,.item:has(input:not(:checked)) .thumb-wrap img{filter:grayscale(.75)}
+  .thumb-wrap{position:relative;border-radius:13px;overflow:hidden;aspect-ratio:16/9;background:var(--surface-2)}
+  .thumb-wrap svg,.thumb-wrap img{width:100%;aspect-ratio:16/9;object-fit:cover;display:block;transition:transform .35s cubic-bezier(.22,1,.36,1),filter .2s ease}
+  .item:hover .thumb-wrap svg,.item:hover .thumb-wrap img{transform:scale(1.035)}
+  .thumb-wrap::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.14),transparent 34%);pointer-events:none}
+  .item .pick{
+    appearance:none;-webkit-appearance:none;
+    position:absolute;top:5px;left:5px;z-index:2;margin:0;
+    width:24px;height:24px;border-radius:50%;cursor:pointer;
+    border:2px solid rgba(255,255,255,.92);
+    background:rgba(10,10,12,.34);
+    -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);
+    box-shadow:0 2px 8px rgba(0,0,0,.3);
+    display:grid;place-content:center;
+    transition:background-color .16s ease,transform .16s ease;
+  }
+  .item .pick::after{content:"✓";color:#fff;font-size:15px;font-weight:700;line-height:1;opacity:0;transform:scale(.5);transition:opacity .16s ease,transform .16s ease}
+  .item .pick:checked{background:var(--accent);border-color:var(--accent)}
+  .item .pick:checked::after{opacity:1;transform:scale(1)}
+  .item .pick:active{transform:scale(.9)}
+  .published-date{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:8px}
+  .published-date .channel{display:flex;align-items:center;gap:9px;min-width:0}
+  .avatar{width:24px;height:24px;border-radius:50%;flex:none;display:grid;place-content:center;color:#fff;font-size:13px;font-weight:700}
+  .channel-name{font-weight:600;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .published-date .date{color:var(--muted);font-weight:600;font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .title{font-weight:600;line-height:1.45;font-size:13.5px;margin:5px 0 2px;min-height:calc(1em*1.45*3);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+  .title a{color:inherit;text-decoration:none}
+  .card-foot{position:absolute;left:5px;right:5px;bottom:5px;z-index:2;display:flex;justify-content:space-between;align-items:center;gap:8px;pointer-events:none}
+  .card-foot a{pointer-events:auto}
+  .cat-chip{font-size:12px;font-weight:600;color:#fff;background:rgba(10,10,12,.55);backdrop-filter:blur(6px);border-radius:999px;padding:4px 11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .source-link{font-size:11px;font-weight:600;color:#fff;text-decoration:none;border-radius:999px;padding:4px 10px;background:rgba(10,10,12,.55);backdrop-filter:blur(6px);transition:background-color .16s ease,color .16s ease;white-space:nowrap}
+  .source-link:hover{background:rgba(10,10,12,.75);color:#fff}
+  .empty{grid-column:1/-1;text-align:center;padding:72px 24px;color:var(--muted);background:var(--surface);border:1px dashed var(--border-strong);border-radius:20px}
+  .empty strong{display:block;font-size:17px;color:var(--text);margin-bottom:8px}
+
+  /* ---------- dialogs ---------- */
+  dialog.dialog-box{
+    border:1px solid var(--border);border-radius:24px;padding:20px 22px;
+    width:min(580px,92vw);height:min(780px,92vh);height:min(780px,92dvh);
+    color:var(--text);background:var(--surface);box-shadow:var(--shadow-lg);
+  }
+  dialog.dialog-box[open]{display:flex;flex-direction:column;animation:dialog-in .22s cubic-bezier(.22,1,.36,1)}
+  @keyframes dialog-in{from{opacity:0;transform:translateY(10px) scale(.985)}to{opacity:1;transform:none}}
+  dialog.dialog-box>*{flex:none}
+  dialog.dialog-box>#folderTree,dialog.dialog-box>#backfillTree{flex:1 1 auto;min-height:0}
+  dialog.dialog-box::backdrop{background:rgba(8,8,10,.44);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+  dialog.dialog-box h2{font-size:19px;font-weight:700;letter-spacing:-.01em;margin:0 0 4px}
+  dialog.dialog-box.dialog-small{height:auto;max-height:92vh;max-height:92dvh}
+  #restoreSummary{margin-top:14px;line-height:1.8;font-size:14px;background:var(--surface-2);border-radius:14px;padding:14px 16px}
+  .restore-mode{display:flex;gap:9px;align-items:flex-start;margin-top:12px;font-size:14px;line-height:1.6;cursor:pointer}
+  .restore-mode input{margin-top:2px}
+  #folderSearch,#backfillSearch{
+    width:100%;font:inherit;font-size:14.5px;padding:9px 14px;margin:10px 0 8px;
+    border:1px solid var(--border);border-radius:12px;background:var(--surface-2);color:var(--text);
+    transition:border-color .16s ease,background-color .16s ease;
+  }
+  #folderSearch:focus,#backfillSearch:focus{outline:none;border-color:var(--accent);background:var(--surface)}
+  #folderTree,#backfillTree{overflow:auto;border:1px solid var(--border);border-radius:16px;padding:10px;background:var(--surface-2)}
+  .folder-node{margin-left:24px}
+  .folder-node.root{margin-left:0}
+  .folder-row{display:flex;align-items:center;gap:7px;padding:5px 8px;border-radius:9px}
+  .folder-row:hover{background:var(--surface-3)}
+  .folder-toggle{border:0;background:none;padding:2px 4px;font-size:11px;width:22px;color:var(--faint)}
+  .folder-toggle:hover{background:none;color:var(--text)}
+  .folder-row input{width:18px;height:18px}
+  .folder-name{font-size:14.5px;cursor:pointer}
+  .folder-children[hidden]{display:none}
+  .dialog-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:12px;flex-wrap:wrap}
+  .dialog-actions button{border-radius:999px;padding:10px 20px}
+  .backfill-category{font-weight:600;font-size:14px;margin:12px 0 3px;display:flex;align-items:center;gap:8px;padding:4px 8px}
+  .backfill-channel{display:flex;align-items:center;gap:8px;padding:5px 8px 5px 34px;font-size:14.5px;border-radius:9px;cursor:pointer}
+  .backfill-channel:hover{background:var(--surface-3)}
+  .backfill-note{font-size:12.5px;color:var(--muted)}
+  #backfillResult{margin-top:8px;font-weight:600;font-size:14px;min-height:1.4em}
+  .dialog-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px;font-size:14px}
+  dialog.dialog-box select,dialog.dialog-box input[type="date"]{
+    font:inherit;font-size:14px;padding:8px 11px;border:1px solid var(--border);
+    border-radius:10px;background:var(--surface-2);color:var(--text);
+  }
+
+  /* 上部バーはオリジナルどおり、狭くなったら表記を削らず折り返す */
+  @media (max-width:760px){
+    .topbar{padding:8px 12px 0}
+    .toolbar{padding:8px 12px 8px 14px}
+    #status{flex-basis:100%;min-width:0}
+  }
+  @media (max-width:560px){
+    #status .status-line{white-space:normal}
+    #openBatch{white-space:normal;text-align:center}
+  }
+  @media (max-width:760px){
+    .wrap{padding:0 16px}
+    header{padding-top:13px}
+    h1{font-size:21px}
+    .panels{grid-template-columns:1fr;gap:10px;margin-top:13px}
+    #list{padding:14px 16px 40px;grid-template-columns:repeat(auto-fill,minmax(min(255px,100%),1fr));gap:12px}
+  }
+  @media (max-width:480px){
+    .dialog-actions button{flex:1}
+    dialog.dialog-box{padding:20px}
+  }
+  @media (prefers-reduced-motion:reduce){
+    *,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}
+    html{scroll-behavior:auto}
+  }
+
+  /* ---------- 上部バーの詰め具合・パネル高さ統一 ---------- */
+  .topbar{padding:10px 16px 0}
+  .toolbar{gap:5px;flex-wrap:nowrap;padding:8px}
+  #status{flex:1 1 150px;min-width:150px;margin-left:7px}
+  #status .status-line{overflow:hidden;text-overflow:ellipsis}
+  #status .status-message{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #status .status-batches{margin-left:0}
+  header{padding-top:13px}
+  .panels{align-items:stretch}
+  .panel{display:flex;flex-direction:column;min-height:180px}
+  .panel>:nth-child(3){margin-top:auto;padding-top:9px}
+  .seg{display:flex;gap:2px;background:var(--seg-bg);border:1px solid var(--border);border-radius:13px;padding:3px}
+  .seg button{border:0;border-radius:10px;padding:7px 13px;background:transparent;color:var(--muted);font-size:15px;font-variant-numeric:tabular-nums;display:inline-flex;align-items:center;gap:7px}
+  .seg button:hover{color:var(--text);background:transparent}
+  .seg button.active{background:var(--seg-active);color:var(--text);font-weight:600;box-shadow:var(--shadow-sm)}
+  #openBatch{border-radius:10px;padding:9px 12px;font-size:14px;overflow:hidden;text-overflow:ellipsis}
+  #toggleUi{border-radius:10px;padding:9px 10px;font-size:14px}
+  /* 実行ボタンは枠の大きさを変えず、内側にもう1本枠を入れて見分ける */
+  #openBatch{position:relative}
+  /* 内枠は外枠R10から隙間2pxを引いたR8で同心にし、曲率をそろえる */
+  #openBatch::after{content:"";position:absolute;inset:2px;border:1.5px solid color-mix(in srgb,var(--primary-text) 55%,transparent);border-radius:8px;pointer-events:none}
+  /* 上部バーの「新着チェック」は実行ボタンと同じ反転強調。
+     高さと文字余白は実行ボタンの内枠に合わせ、少し小さくする */
+  #checkUpdatesTop{border-radius:8px;height:36px;padding:5px 9px;font-size:14px;line-height:1.45;font-weight:600;min-width:104px;text-align:center;color:var(--primary-text);background:var(--primary-bg);border-color:transparent;box-shadow:var(--shadow-sm)}
+  #checkUpdatesTop:hover{opacity:.86;background:var(--primary-bg)}
+  /* 「全てチェック／全て外す」は上下分割の2段ボタン */
+  .check-toggle-stack{display:flex;flex-direction:column;border:1px solid var(--border);border-radius:10px;overflow:hidden;background:var(--surface-2)}
+  .check-toggle-stack button{border:0;border-radius:0;padding:1px 8px;font-size:11px;line-height:1.45;color:var(--muted);background:transparent;box-shadow:none}
+  .check-toggle-stack button+button{border-top:1px solid var(--border)}
+  .check-toggle-stack button:hover{color:var(--text);background:var(--surface-3)}
+  /* 「一覧」ボタンはサムネイル右下、「Shorts」チップは右上 */
+  .card-foot{position:static}
+  .card-foot .source-link{position:absolute;right:5px;bottom:5px;z-index:2}
+  .shorts-chip{position:absolute;top:5px;right:5px;z-index:2;display:inline-flex;align-items:center;min-height:23px;padding:3px 8px;border-radius:999px;font-size:11px;font-weight:700;line-height:1;white-space:nowrap;color:#fff;background:rgba(10,10,12,.55);border:1.5px solid rgba(255,255,255,.75);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);box-shadow:0 2px 8px rgba(0,0,0,.3);pointer-events:none}
+  /* 初回案内（対象フォルダ未選択） */
+  #firstRunGuide{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:14px;padding:14px 16px;background:var(--surface);border:1px dashed var(--border-strong);border-radius:16px}
+  #firstRunGuide[hidden]{display:none}
+  #firstRunGuide p{margin:0;flex:1 1 320px}
+  @media (max-width:1100px){.toolbar{flex-wrap:wrap}#status{flex:1 1 100%;margin-left:0;order:3}#batchSizeSwitch{margin-left:0}}
+</style>
+</head>
+<body>
+<div class="topbar">
+  <div class="toolbar">
+    <div id="status">読み込み中…</div>
+    <div id="batchSizeSwitch" class="seg" role="group" aria-label="1回に確認する件数">
+      <button type="button" data-batch-size="10" class="active" aria-label="10件ずつ" disabled>10件</button>
+      <button type="button" data-batch-size="30" aria-label="30件ずつ" disabled>30件</button>
+      <button type="button" data-batch-size="50" aria-label="50件ずつ" disabled>50件</button>
+    </div>
+    <button id="checkUpdatesTop" disabled>新着チェック</button>
+    <button id="openBatch" class="primary" disabled>チェックした内容を開いて、この10件を確認済みにする</button>
+    <div class="check-toggle-stack" role="group" aria-label="表示中のチェック操作">
+      <button id="checkAll" title="表示中の全てにチェックを入れる" disabled>全てチェック</button>
+      <button id="uncheckAll" title="表示中の全てのチェックを外す" disabled>全て外す</button>
+    </div>
+    <button id="toggleUi" title="キーボードの H でも切り替えられます">UI<span id="toggleUiSuffix">を隠す</span></button>
+  </div>
+</div>
+<header id="controls"><div class="wrap">
+  <div class="title-row">
+    <h1>新着チェッカー</h1>
+    <span class="title-actions"><button id="toggleTheme">ダークモード</button><button id="resumeWork" disabled>作業再開</button><button id="stopWork" disabled>作業停止</button></span>
+  </div>
+  <p class="lede">対象フォルダのチャンネル・サイトの新着を未確認に並べます。チェックを残したものだけを開き、表示中の全件を確認済みにします。Shortsは設定で含めることもできます。</p>
+  <div id="firstRunGuide" hidden>
+    <p class="muted"><strong>はじめに、対象フォルダを選んでください。</strong><br>チェックしたいYouTubeチャンネルやWebサイトのブックマークが入ったフォルダを選ぶと、新着チェックの対象になります。初回の新着チェックでは、過去1ヶ月分の動画・記事が未確認に入ります。</p>
+    <button id="firstRunFolderButton" class="primary">対象フォルダを選ぶ</button>
+  </div>
+  <div class="panels">
+    <section class="panel">
+      <h2>対象フォルダ</h2>
+      <div class="row">
+        <button id="openFolderDialog" disabled>対象フォルダ</button>
+        <span id="targetFolderSummary" class="muted">読み込み中…</span>
+      </div>
+      <span class="muted note">フォルダはIDで追跡するので、名前を変更したり移動したりしても同期が続きます。</span>
+    </section>
+    <section class="panel">
+      <h2>新着チェック</h2>
+      <div class="row">
+        <button id="syncBookmarks" disabled>読み直す</button>
+        <button id="checkUpdates" class="primary" disabled>新着チェック</button>
+        <button id="openBackfillDialog" disabled>過去の動画を追加</button>
+        <button id="allowWebAccess" disabled>対象サイトへのアクセスを許可</button>
+      </div>
+      <span id="bookmarkStatus" class="muted note">ブックマーク未同期</span>
+    </section>
+    <section class="panel">
+      <h2>記録と表示</h2>
+      <div class="row">
+        <button id="exportState" disabled>記録を書き出す</button>
+        <button id="restoreState" disabled>記録を復元する</button>
+        <input id="restoreFile" type="file" accept=".json,application/json" hidden>
+        <button id="undo" disabled>直前のバッチを戻す</button>
+      </div>
+      <label class="check-label note"><input id="groupTabs" type="checkbox" checked> 開いたタブをグループ化する</label>
+      <label class="check-label note"><input id="includeShorts" type="checkbox"> Shortsも含める</label>
+    </section>
+  </div>
+</div></header>
+<main id="list"></main>
+<dialog id="restoreDialog" class="dialog-box dialog-small">
+  <h2>記録を復元する</h2>
+  <div class="muted">「記録を書き出す」で保存したファイルから、未確認・確認済み・既知記録・対象フォルダ設定を復元します。</div>
+  <div id="restoreSummary"></div>
+  <label class="restore-mode"><input type="radio" name="restoreMode" value="merge" checked> 今の記録と統合する（確認済みを優先し、どちらかにある記録は残します）</label>
+  <label class="restore-mode"><input type="radio" name="restoreMode" value="replace"> ファイルの記録で置き換える（今の記録は消えます）</label>
+  <div class="dialog-actions">
+    <button id="restoreCancel">キャンセル</button>
+    <button id="restoreOk" class="primary">復元する</button>
+  </div>
+</dialog>
+<dialog id="folderDialog" class="dialog-box">
+  <h2>対象フォルダ</h2>
+  <div class="muted">チェックしたフォルダが新着チェックの対象になります。親フォルダにチェックを入れると子フォルダにも入ります。チェックを外したフォルダは次回から対象外になります（すでにある未確認は残ります）。</div>
+  <input id="folderSearch" type="search" placeholder="フォルダ名で絞り込む">
+  <div id="folderDialogError" class="muted" role="alert"></div>
+  <div id="folderTree"></div>
+  <div class="dialog-actions">
+    <button id="folderDialogCancel">キャンセル</button>
+    <button id="folderDialogOk" class="primary">決定</button>
+  </div>
+</dialog>
+<dialog id="backfillDialog" class="dialog-box">
+  <h2>過去の動画を追加</h2>
+  <div class="muted">選んだチャンネルの過去動画を未確認に追加します。公開日は概算です。Shortsは「Shortsも含める」設定によります。</div>
+  <input id="backfillSearch" type="search" placeholder="チャンネル名・分類で絞り込む">
+  <div id="backfillTree"></div>
+  <div class="dialog-row">
+    <button id="backfillCheckAll">全てチェック</button>
+    <button id="backfillUncheckAll">全て外す</button>
+    <label>期間
+      <select id="backfillPeriod">
+        <option value="30">過去1ヶ月</option>
+        <option value="90" selected>過去3ヶ月</option>
+        <option value="180">過去6ヶ月</option>
+        <option value="365">過去1年</option>
+        <option value="all">全て</option>
+        <option value="date">日付指定</option>
+      </select>
+    </label>
+    <input id="backfillDate" type="date" hidden>
+    <label><input type="checkbox" id="backfillIncludeProcessed"> 確認済みの動画も含める</label>
+  </div>
+  <div id="backfillResult" class="muted"></div>
+  <div class="dialog-actions">
+    <button id="backfillStop" hidden>取得を止める</button>
+    <button id="backfillCancel">キャンセル</button>
+    <button id="backfillPreview">取得して件数を確認</button>
+    <button id="backfillAdd" class="primary" disabled>未確認に追加</button>
+  </div>
+</dialog>
+<script src="shared.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
