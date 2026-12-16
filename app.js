@@ -8,6 +8,26 @@ let batchSize = 10;
 let batchSizeMigratedTo10 = false;
 let uiHidden = false;
 let includeShorts = false;
+let registeredChannels = []; // 登録チャンネルCSV由来 {channelId, title, url}
+function formatDuration(sec) {
+  const n = Number(sec);
+  if (!Number.isFinite(n) || n <= 0) return "";
+  const s = Math.round(n), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
+  const mm = h ? String(m).padStart(2, "0") : String(m);
+  return `${h ? h + ":" : ""}${mm}:${String(r).padStart(2, "0")}`;
+}
+function normalizeRegisteredChannels(v) {
+  const seen = new Set(); const out = [];
+  for (const item of asArray(v)) {
+    if (!item || typeof item !== "object") continue;
+    const channelId = asString(item.channelId);
+    if (!/^UC[A-Za-z0-9_-]{22}$/.test(channelId) || seen.has(channelId)) continue;
+    seen.add(channelId);
+    out.push({ channelId, title: asString(item.title) || channelId,
+      url: asString(item.url) || `https://www.youtube.com/channel/${channelId}` });
+  }
+  return out;
+}
 let stopRequested = false;
 let loaded = false;        // load()完了前は保存・主要操作をしない
 let batchRunning = false;  // バッチ実行中の二重実行防止
@@ -74,6 +94,7 @@ let feedUrls = {};
 let checkedWebSources = new Set();
 let backfillState = {};
 const selectionState = new Map();
+const isYouTubeVideo = v => Boolean(v && /^[A-Za-z0-9_-]{11}$/.test(v.video_id || "") && v.source_type !== "web");
 const isShort = v => (v.url || "").includes("/shorts/");
 
 // 同じチャンネルの動画を連続させ、その中では新しい順に並べる。
@@ -114,6 +135,9 @@ function normalizeItem(v) {
     : (typeof v.categories === "string" && v.categories ? [v.categories] : []);
   item.bookmark_titles = asStringArray(v.bookmark_titles);
   if ("checked" in v) item.checked = Boolean(v.checked);
+  const lenSec = Number(v.lengthSeconds);
+  if (Number.isFinite(lenSec) && lenSec > 0) item.lengthSeconds = lenSec;
+  else delete item.lengthSeconds;
   if (!item.url && !item.video_id) return null;
   return item;
 }
@@ -181,6 +205,7 @@ function normalizeStateObject(raw) {
   state.knownFolderIds = asStringArray(data.knownFolderIds);
   state.updateSelection = asObject(data.updateSelection);
   state.groupTabs = typeof data.groupTabs === "boolean" ? data.groupTabs : true;
+  state.registeredChannels = normalizeRegisteredChannels(data.registeredChannels);
   return pruneSelection(state);
 }
 
@@ -193,7 +218,7 @@ async function save() {
     feedUrls, checkedWebSources: [...checkedWebSources], batchSizeMigratedTo10, backfillState,
     updateSelection: Object.fromEntries(selectionState),
     groupTabs: $("groupTabs") ? $("groupTabs").checked : true,
-    includeShorts
+    includeShorts, registeredChannels
   });
 }
 
@@ -202,13 +227,14 @@ function refreshBusyButtons() {
   const busy = !loaded || Boolean(busyTask);
   for (const id of ["checkUpdates", "checkUpdatesTop", "openBackfillDialog", "restoreState",
                     "exportState", "syncBookmarks", "openFolderDialog",
-                    "allowWebAccess", "groupTabs"]) {
+                    "allowWebAccess", "groupTabs", "importSubscriptions"]) {
     const el = $(id);
     if (el) el.disabled = busy;
   }
   for (const button of document.querySelectorAll("[data-batch-size]")) {
     button.disabled = !loaded || batchRunning;
   }
+  renderRegisteredChannels(busy);
   const checkLabel = busyTask === "check" ? "チェック中…" : "新着チェック";
   $("checkUpdates").textContent = checkLabel;
   $("checkUpdatesTop").textContent = checkLabel;
@@ -236,7 +262,8 @@ async function load() {
       "queue", "processed", "lastBatch", "batchSize", "uiHidden", "lastAddedMessage",
       "bookmarkSources", "bookmarkSync", "channelIds",
       "seenVideoIds", "checkedChannelIds", "feedUrls", "checkedWebSources", "backfillState",
-      "batchSizeMigratedTo10", "updateSelection", "groupTabs", "includeShorts"
+      "batchSizeMigratedTo10", "updateSelection", "groupTabs", "includeShorts",
+      "registeredChannels"
     ]);
     const state = normalizeStateObject(data);
     queue = state.queue;
@@ -271,6 +298,7 @@ async function load() {
     lastAddedMessage = normalizeLastAddedMessage(lastAddedMessage);
     if ($("groupTabs")) $("groupTabs").checked = state.groupTabs;
     includeShorts = state.includeShorts;
+    registeredChannels = state.registeredChannels;
     if ($("includeShorts")) $("includeShorts").checked = includeShorts;
     applyUiVisibility();
     renderBookmarkStatus();
@@ -339,13 +367,14 @@ function render(message = "") {
     if (channel) { let h = 0; for (const ch of channel) h = (h * 31 + ch.codePointAt(0)) % 360; hue = h; }
     const initial = channel.slice(0, 1) || "?";
     return `
-    <label class="item">
+    <label class="item" tabindex="0">
       <div class="thumb-wrap">${v.thumbnail ? `<img src="${escapeHtml(v.thumbnail)}" alt="">` : ""}
         <input class="pick" type="checkbox" data-index="${i}" data-key="${escapeHtml(keyOf(v))}" data-video-id="${escapeHtml(v.video_id || "")}" aria-label="この動画を開く対象にする" ${!loaded || batchRunning ? "disabled" : ""} ${selectionState.get(keyOf(v)) === false ? "" : "checked"}>
-      <div class="card-foot">${isShort(v) ? `<span class="shorts-chip">Shorts</span>` : ""}${listPageUrl(v) ? `<a class="source-link" href="${escapeHtml(listPageUrl(v))}" target="_blank" rel="noopener" title="チャンネルの動画一覧ページを開く">一覧</a>` : "<span></span>"}</div>
+      <div class="card-foot">${isShort(v) ? `<span class="shorts-chip">Shorts</span>` : ""}</div>
+        ${formatDuration(v.lengthSeconds) ? `<span class="duration-badge">${formatDuration(v.lengthSeconds)}</span>` : ""}
       </div>
       <div class="published-date"><span class="channel"><span class="avatar" style="background:hsl(${hue},45%,42%)" aria-hidden="true">${escapeHtml(initial)}</span><span class="channel-name">${escapeHtml(channel)}</span></span><span class="date">${escapeHtml((v.published || "").slice(0, 10).replaceAll("-", "/"))}</span></div>
-      <span class="title" title="${escapeHtml(v.title)}"><a href="${escapeHtml(v.url)}" target="_blank" rel="noopener">${escapeHtml(v.title)}</a></span>
+      <div class="title-wrap${listPageUrl(v) ? " has-list" : ""}"><span class="title" title="${escapeHtml(v.title)}"><a href="${escapeHtml(v.url)}" target="_blank" rel="noopener">${escapeHtml(v.title)}</a></span>${listPageUrl(v) ? `<a class="source-link" href="${escapeHtml(listPageUrl(v))}" target="_blank" rel="noopener" title="チャンネルの動画一覧ページを開く">一覧</a>` : ""}</div>
     </label>`;
   }).join("") : (bookmarkSync && !bookmarkSync.folderFound
     ? '<div class="empty"><strong>対象フォルダが選択されていません</strong>「対象フォルダ」ボタンから、チェックしたいチャンネル・サイトのブックマークが入ったフォルダを選んでください。</div>'
@@ -494,7 +523,7 @@ const BACKUP_KEYS = [
   "channelIds", "seenVideoIds", "checkedChannelIds",
   "feedUrls", "checkedWebSources", "batchSizeMigratedTo10", "backfillState",
   "targetFolderId", "targetFolderName", "targetFolderIds", "knownFolderIds",
-  "updateSelection", "groupTabs", "includeShorts"
+  "updateSelection", "groupTabs", "includeShorts", "registeredChannels"
 ];
 
 function folderPathsFromTree(tree) {
@@ -598,6 +627,12 @@ function mergeBackupState(currentRaw, incomingRaw) {
   merged.updateSelection = { ...incoming.updateSelection, ...current.updateSelection };
   merged.lastBatch = current.lastBatch;
   merged.includeShorts = current.includeShorts;
+  // 登録チャンネルは和集合（同じチャンネルは今の方を優先）
+  const regById = new Map();
+  for (const c of [...incoming.registeredChannels, ...current.registeredChannels]) {
+    regById.set(c.channelId, c);
+  }
+  merged.registeredChannels = [...regById.values()];
   return pruneSelection(merged);
 }
 
@@ -609,6 +644,9 @@ function replaceBackupState(currentRaw, incomingRaw) {
   // 復元で入る件数は移行済みとして扱う（20→30・30→30・50→50のまま。読み込み時の一度だけの10件化を再適用しない）
   const replaced = { ...incoming, lastBatch: [], batchSizeMigratedTo10: true };
   const raw = asObject(incomingRaw);
+  if (!("registeredChannels" in raw)) {
+    replaced.registeredChannels = current.registeredChannels; // 旧記録では今の登録を残す
+  }
   if (!("targetFolderIds" in raw) && !("targetFolderId" in raw)) {
     replaced.targetFolderId = current.targetFolderId;
     replaced.targetFolderName = current.targetFolderName;
@@ -804,6 +842,127 @@ $("restoreFile").addEventListener("change", async e => {
   if (file) await onRestoreFile(file);
 });
 $("restoreCancel").addEventListener("click", () => { pendingRestore = null; $("restoreDialog").close(); });
+// ---- 登録チャンネルCSV（Google Takeout）取り込み ----
+function parseCsvRows(text) {
+  const rows = []; let row = [], field = "", inQuotes = false;
+  const src = String(text || "").replace(/^\uFEFF/, "");
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
+    if (inQuotes) {
+      if (c === '"') {
+        if (src[i + 1] === '"') { field += '"'; i++; }
+        else inQuotes = false;
+      } else field += c;
+    } else if (c === '"') inQuotes = true;
+    else if (c === ",") { row.push(field); field = ""; }
+    else if (c === "\n" || c === "\r") {
+      if (c === "\r" && src[i + 1] === "\n") i++;
+      row.push(field); field = "";
+      if (row.some(cell => cell.trim())) rows.push(row);
+      row = [];
+    } else field += c;
+  }
+  row.push(field);
+  if (row.some(cell => cell.trim())) rows.push(row);
+  return rows;
+}
+function parseSubscriptionsCsv(text) {
+  const rows = parseCsvRows(text);
+  if (!rows.length) return [];
+  const header = rows[0].map(h => h.trim().toLowerCase());
+  const findCol = names => header.findIndex(h => names.some(n => h.includes(n)));
+  let idCol = findCol(["channel id", "チャンネルid", "チャンネル id"]);
+  let urlCol = findCol(["channel url", "チャンネルurl", "チャンネル url", "url"]);
+  let titleCol = findCol(["channel title", "チャンネル名", "チャンネルタイトル", "title", "名前"]);
+  const hasHeader = idCol >= 0 || urlCol >= 0 || titleCol >= 0;
+  if (!hasHeader) { idCol = 0; urlCol = 1; titleCol = 2; }
+  const out = [];
+  for (const row of rows.slice(hasHeader ? 1 : 0)) {
+    const idText = (idCol >= 0 ? row[idCol] : "") || "";
+    const urlText = (urlCol >= 0 ? row[urlCol] : "") || "";
+    const m = `${idText} ${urlText}`.match(/UC[A-Za-z0-9_-]{22}/);
+    if (!m) continue;
+    out.push({ channelId: m[0],
+      title: ((titleCol >= 0 ? row[titleCol] : "") || "").trim() || m[0],
+      url: urlText.trim() || `https://www.youtube.com/channel/${m[0]}` });
+  }
+  return normalizeRegisteredChannels(out);
+}
+async function importSubscriptionsCsv(file) {
+  if (!loaded || busyTask) return;
+  const parsed = parseSubscriptionsCsv(await file.text());
+  if (!parsed.length) {
+    render("登録チャンネルCSVとして読めませんでした（チャンネルIDが見つかりません）");
+    return;
+  }
+  const oldIds = new Set(registeredChannels.map(c => c.channelId));
+  const newIds = new Set(parsed.map(c => c.channelId));
+  const added = parsed.filter(c => !oldIds.has(c.channelId));
+  const removed = registeredChannels.filter(c => !newIds.has(c.channelId));
+  registeredChannels = parsed;
+  // 増えた分だけ初回扱い（過去1ヶ月分だけ未確認）にする
+  for (const c of added) checkedChannelIds.delete(c.channelId);
+  await save();
+  render(`登録チャンネルを取り込みました: ${parsed.length}件（新規${added.length}件・除外${removed.length}件）。次回の新着チェックから対象になります`);
+}
+function renderRegisteredChannels(busy = !loaded || Boolean(busyTask)) {
+  const count = registeredChannels.length;
+  const el = $("registeredChannelsCount");
+  if (el) el.textContent = `登録チャンネル ${count}件`;
+  const btn = $("clearSubscriptions");
+  if (btn) btn.disabled = busy || count === 0;
+}
+$("importSubscriptions").addEventListener("click", () => {
+  if (loaded && !busyTask) $("subscriptionsFile").click();
+});
+$("clearSubscriptions").addEventListener("click", async () => {
+  if (!loaded || busyTask || !registeredChannels.length) return;
+  const count = registeredChannels.length;
+  if (!confirm(`登録チャンネル${count}件の巡回を解除しますか？\n次回の新着チェックから対象外になります。すでにある未確認は残ります。`)) return;
+  registeredChannels = [];
+  await save();
+  render(`登録チャンネル${count}件の巡回を解除しました`);
+});
+$("subscriptionsFile").addEventListener("change", async e => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (file) await importSubscriptionsCsv(file).catch(error =>
+    render(`登録チャンネルCSVを取り込めませんでした: ${error.message}`));
+});
+
+// ---- キーボード操作: 矢印キーでカード移動、スペースでチェック切り替え ----
+document.addEventListener("keydown", e => {
+  if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+  if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", " "].includes(e.key)) return;
+  const el = document.activeElement;
+  const tag = el?.tagName || "";
+  if (el?.isContentEditable || tag === "SELECT" || tag === "TEXTAREA") return;
+  if (tag === "INPUT" && el.type !== "checkbox") return;
+  if (document.querySelector("dialog[open]")) return;
+  const cards = [...document.querySelectorAll("#list .item")];
+  if (!cards.length) return;
+  const current = el?.closest?.(".item");
+  if (e.key === " ") {
+    if (!current || tag === "INPUT" || batchRunning) return;
+    const box = current.querySelector("input[type=checkbox]");
+    if (!box || box.disabled) return;
+    e.preventDefault();
+    box.checked = !box.checked;
+    box.dispatchEvent(new Event("change", { bubbles: true }));
+    return;
+  }
+  e.preventDefault();
+  if (!current || !cards.includes(current)) { cards[0].focus(); return; }
+  const idx = cards.indexOf(current);
+  const cols = Math.max(1, cards.filter(c => c.offsetTop === cards[0].offsetTop).length);
+  let next = idx;
+  if (e.key === "ArrowRight") next = Math.min(cards.length - 1, idx + 1);
+  if (e.key === "ArrowLeft") next = Math.max(0, idx - 1);
+  if (e.key === "ArrowDown") next = Math.min(cards.length - 1, idx + cols);
+  if (e.key === "ArrowUp") next = Math.max(0, idx - cols);
+  cards[next].focus();
+  cards[next].scrollIntoView({ block: "nearest" });
+});
 $("restoreOk").addEventListener("click", () => applyRestore().catch(error => render(`復元できませんでした: ${error.message}`)));
 
 function renderBookmarkStatus(message = "") {
@@ -1099,6 +1258,44 @@ async function checkWebSources(webSources, newVideos, errors, cutoff, pending) {
   });
 }
 
+async function installInnertubePlayerRule() {
+  if (!chrome.declarativeNetRequest?.updateDynamicRules) return;
+  try {
+    await chrome.declarativeNetRequest.updateDynamicRules({
+      removeRuleIds: [9101],
+      addRules: [{
+        id: 9101, priority: 1,
+        action: { type: "modifyHeaders", requestHeaders: [
+          { header: "origin", operation: "remove" },
+          { header: "referer", operation: "remove" },
+          { header: "sec-fetch-dest", operation: "remove" },
+          { header: "sec-fetch-mode", operation: "remove" },
+          { header: "sec-fetch-site", operation: "remove" },
+          { header: "user-agent", operation: "set", value: "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip" },
+        ] },
+        condition: { urlFilter: "||youtube.com/youtubei/v1/player", resourceTypes: ["xmlhttprequest"] },
+      }],
+    });
+  } catch {}
+}
+// InnerTube player経路で動画の長さ（秒）だけを取得する。失敗時は0。
+async function fetchVideoLengthSeconds(videoId) {
+  await installInnertubePlayerRule();
+  const response = await fetchAbortable(
+    "https://www.youtube.com/youtubei/v1/player?prettyPrint=false", {
+      method: "POST", credentials: "omit",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        context: { client: { clientName: "ANDROID", clientVersion: "20.10.38", hl: "ja", gl: "JP", androidSdkVersion: 34 } },
+        videoId,
+      }),
+    }, { timeoutMs: 30000 });
+  if (!response.ok) return 0;
+  const data = await response.json();
+  const sec = Number(data?.videoDetails?.lengthSeconds);
+  return Number.isFinite(sec) && sec > 0 ? sec : 0;
+}
+
 async function checkUpdates() {
   if (!acquireBusy("check")) return;
   currentAbortScope = "check";
@@ -1115,7 +1312,13 @@ async function checkUpdates() {
   let applied = false;
   try {
     await syncBookmarksFromFolder("before-check");
-    const sources = bookmarkSources.filter(src => src.type !== "non_youtube" && src.type !== "invalid");
+    const sources = [
+      ...bookmarkSources.filter(src => src.type !== "non_youtube" && src.type !== "invalid"),
+      // 登録チャンネルCSV由来（分類は「登録チャンネル」。重複はチャンネル単位で1回だけ取得）
+      ...registeredChannels.map(c => ({
+        title: c.title, url: c.url, category: "登録チャンネル", type: "youtube",
+      })),
+    ];
     const webSources = bookmarkSources.filter(src => src.type === "non_youtube");
     if (!sources.length && !webSources.length) {
       renderBookmarkStatus("対象のブックマークがありません");
@@ -1182,6 +1385,17 @@ async function checkUpdates() {
     });
 
     if (!stopRequested) await checkWebSources(webSources, newVideos, errors, cutoff, pending);
+    // 新規追加分（YouTubeのみ）の動画の長さを取得する。失敗しても空欄のまま進める
+    if (!stopRequested) {
+      const ytNew = newVideos.filter(v => isYouTubeVideo(v) && !v.lengthSeconds);
+      if (ytNew.length) {
+        renderBookmarkStatus(`動画の長さを取得中… ${ytNew.length}件`);
+        await mapLimit(ytNew, 6, async v => {
+          const sec = await fetchVideoLengthSeconds(v.video_id).catch(() => 0);
+          if (sec > 0) v.lengthSeconds = sec;
+        });
+      }
+    }
     // 既存queueとの重複は除いて追加する
     const knownKeys = new Set([...queue, ...processed].map(keyOf));
     const additions = newVideos.filter(v => !knownKeys.has(keyOf(v)));
