@@ -125,6 +125,9 @@
   #bookmarkStatus::before{content:"";width:7px;height:7px;border-radius:50%;background:#34c759;flex:none;margin-top:7px}
   #targetFolderSummary{font-weight:600;color:var(--text)}
   .check-label{display:inline-flex;align-items:center;gap:8px;font-size:13.5px;cursor:pointer;padding:2px 2px}
+  /* .panel .note の display:block に上書きされないよう、パネル内のチェック行は中央揃えに戻す */
+  .panel label.check-label{display:flex;align-items:center;line-height:1.4;margin-top:6px;padding:2px}
+  .panel>label.check-label:nth-child(3){margin-top:auto}
   input[type="checkbox"],input[type="radio"]{accent-color:var(--accent);width:18px;height:18px;flex:none;cursor:pointer}
 
   /* ---------- cards ---------- */
