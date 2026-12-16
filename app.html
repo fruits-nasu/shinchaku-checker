@@ -6,19 +6,19 @@
 <style>
   :root{
     color-scheme:light;
-    --bg:#eeeef1; --bg-top:#e3e3e9;
+    --bg:#e0e1e7; --bg-top:#d2d4dd;
     --surface:#ffffff;
-    --surface-2:rgba(0,0,0,.065);
-    --surface-3:rgba(0,0,0,.105);
-    --border:rgba(0,0,0,.15);
-    --border-strong:rgba(0,0,0,.24);
-    --text:#131316; --muted:#4b4b54; --faint:#686872;
+    --surface-2:rgba(0,0,0,.105);
+    --surface-3:rgba(0,0,0,.15);
+    --border:rgba(0,0,0,.20);
+    --border-strong:rgba(0,0,0,.30);
+    --text:#131316; --muted:#4b4b54; --faint:#5f5f6a;
     --accent:#e62117;
     --primary-bg:#45454e; --primary-text:#ffffff;
-    --seg-bg:rgba(0,0,0,.085); --seg-active:#ffffff;
+    --seg-bg:rgba(0,0,0,.125); --seg-active:#ffffff;
     --danger:#c62828; --danger-bg:rgba(230,33,23,.07);
     --glass:rgba(255,255,255,.84);
-    --shadow-sm:0 1px 2px rgba(16,16,20,.05);
+    --shadow-sm:0 1px 3px rgba(16,16,20,.08);
     --shadow-md:0 1px 2px rgba(16,16,20,.05),0 12px 32px -12px rgba(16,16,20,.16);
     --shadow-lg:0 2px 6px rgba(16,16,20,.06),0 24px 56px -16px rgba(16,16,20,.28);
     --radius:18px;
@@ -127,7 +127,7 @@
   .check-label{display:inline-flex;align-items:center;gap:8px;font-size:13.5px;cursor:pointer;padding:2px 2px}
   /* .panel .note の display:block に上書きされないよう、パネル内のチェック行は中央揃えに戻す */
   .panel label.check-label{display:flex;align-items:center;line-height:1.4;margin-top:6px;padding:2px}
-  .panel>label.check-label:nth-child(3){margin-top:auto}
+  .panel>label.check-label:nth-child(3){margin-top:auto;padding-top:12px}
   input[type="checkbox"],input[type="radio"]{accent-color:var(--accent);width:18px;height:18px;flex:none;cursor:pointer}
 
   /* ---------- cards ---------- */
