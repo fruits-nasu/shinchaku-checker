@@ -1,5 +1,8 @@
 # 新着チェッカー
 
+![新着チェッカーの画面](docs/screenshot_1.png)
+![新着チェッカーの画面](docs/screenshot_2.png)
+
 ブックマークフォルダに入れたYouTubeチャンネルとWebサイトの新着をまとめて確認できるChrome拡張機能です。Shortsは設定で含めることもできます。
 
 ## ダウンロード
