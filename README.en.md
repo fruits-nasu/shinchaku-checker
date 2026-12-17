@@ -80,7 +80,6 @@ Bookmark folders are tracked by ID, so they stay synced even if you rename or mo
 ### v0.9.1
 
 - Added a Japanese/English language switch for the interface.
-- Changed the card filter’s default from “All channels” to “All sources”.
 - Included Japanese and English README.txt files (README.txt / README.en.txt) in the ZIP.
 
 ### v0.9.0
