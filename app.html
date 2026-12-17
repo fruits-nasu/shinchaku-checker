@@ -104,6 +104,13 @@
   /* ---------- header / controls ---------- */
   header{padding:16px 0 0}
   body.ui-hidden #controls{display:none}
+  body.ui-hidden #filterRow{display:none}
+  #filterRow{display:flex;gap:8px;align-items:center;margin-top:14px;padding:9px 10px;background:var(--surface);border:1px solid var(--border);border-radius:14px;box-shadow:var(--shadow-sm)}
+  #queueSearch{flex:1 1 280px;min-width:160px;font:inherit;font-size:14px;padding:8px 12px;border:1px solid var(--border);border-radius:10px;background:var(--surface-2);color:var(--text)}
+  #channelFilter{flex:0 1 280px;min-width:150px;font:inherit;font-size:14px;padding:8px 10px;border:1px solid var(--border);border-radius:10px;background:var(--surface-2);color:var(--text)}
+  #queueSearch:focus,#channelFilter:focus{outline:none;border-color:var(--accent);background:var(--surface)}
+  #clearFilter{padding:8px 13px;border-radius:10px}
+  @media (max-width:760px){#filterRow{flex-wrap:wrap}#queueSearch{flex-basis:100%}#channelFilter{flex:1 1 180px}}
   .title-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
   h1{font-size:23px;line-height:1.25;font-weight:700;letter-spacing:-.02em;margin:0}
   .title-actions{display:flex;gap:6px;flex-wrap:wrap}
@@ -122,6 +129,8 @@
   .panel .note{display:block;margin-top:9px}
   .panel .muted{line-height:1.5}
   #bookmarkStatus{display:flex;align-items:flex-start;gap:8px}
+  #checkErrors{font-size:12px;overflow-wrap:anywhere}
+  #checkErrors[hidden]{display:none}
   #bookmarkStatus::before{content:"";width:7px;height:7px;border-radius:50%;background:#34c759;flex:none;margin-top:7px}
   #targetFolderSummary{font-weight:600;color:var(--text)}
   .check-label{display:inline-flex;align-items:center;gap:8px;font-size:13.5px;cursor:pointer;padding:2px 2px}
@@ -173,7 +182,6 @@
   .title a{color:inherit;text-decoration:none}
   .card-foot{position:absolute;left:5px;right:5px;bottom:5px;z-index:2;display:flex;justify-content:space-between;align-items:center;gap:8px;pointer-events:none}
   .card-foot a{pointer-events:auto}
-  .cat-chip{font-size:12px;font-weight:600;color:#fff;background:rgba(10,10,12,.55);backdrop-filter:blur(6px);border-radius:999px;padding:4px 11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .source-link{font-size:11px;font-weight:600;color:#fff;text-decoration:none;border-radius:999px;padding:4px 10px;background:rgba(10,10,12,.55);backdrop-filter:blur(6px);transition:background-color .16s ease,color .16s ease;white-space:nowrap}
   .source-link:hover{background:rgba(10,10,12,.75);color:#fff}
   .empty{grid-column:1/-1;text-align:center;padding:72px 24px;color:var(--muted);background:var(--surface);border:1px dashed var(--border-strong);border-radius:20px}
@@ -264,6 +272,9 @@
   /* 左パネルはCSV行が増えた分、下部そろえを4番目の要素（説明文）に移す */
   .panel-folder>:nth-child(3){margin-top:9px;padding-top:0}
   .panel-folder>:nth-child(4){margin-top:auto;padding-top:9px}
+  /* Shorts設定はボタン行のすぐ下（上寄り）、ステータス文は下寄せのまま */
+  .panel-check>label.check-label:nth-child(3){margin-top:6px;padding-top:0}
+  .panel-check>:nth-child(4){margin-top:auto;padding-top:9px}
   .panel-count{margin-left:auto;font-size:12px;font-weight:600;color:var(--muted);white-space:nowrap}
   .panel .subs-row button{padding:7px 10px}
   .published-date .date{min-width:10ch;text-align:right;margin-left:auto}
@@ -328,7 +339,7 @@
   </div>
   <p class="lede">対象フォルダのチャンネル・サイトの新着を未確認に並べます。チェックを残したものだけを開き、表示中の全件を確認済みにします。Shortsは設定で含めることもできます。</p>
   <div id="firstRunGuide" hidden>
-    <p class="muted"><strong>はじめに、対象フォルダを選んでください。</strong><br>チェックしたいYouTubeチャンネルやWebサイトのブックマークが入ったフォルダを選ぶと、新着チェックの対象になります。初回の新着チェックでは、過去1ヶ月分の動画・記事が未確認に入ります。</p>
+    <p class="muted"><strong>はじめに、対象フォルダを選んでください。</strong><br>チェックしたいYouTubeチャンネルやWebサイトのブックマークが入ったフォルダを選ぶと、新着チェックの対象になります。<br>フォルダがまだない場合は、ブックマークにフォルダを作り、チャンネルの動画一覧ページやサイトをブックマークしてから「対象フォルダを選ぶ」で指定してください。初回の新着チェックでは、YouTubeは最新15件までの範囲で過去1ヶ月分、Webサイトは過去1ヶ月分の記事が未確認に入ります。</p>
     <button id="firstRunFolderButton" class="primary">対象フォルダを選ぶ</button>
   </div>
   <div class="panels">
@@ -345,7 +356,7 @@
       </div>
       <span class="muted note">フォルダはIDで追跡するので、名前を変更したり移動したりしても同期が続きます。</span>
     </section>
-    <section class="panel">
+    <section class="panel panel-check">
       <h2>新着チェック</h2>
       <div class="row">
         <button id="syncBookmarks" disabled>読み直す</button>
@@ -353,9 +364,11 @@
         <button id="openBackfillDialog" disabled>過去の動画を追加</button>
         <button id="allowWebAccess" disabled>対象サイトへのアクセスを許可</button>
       </div>
+      <label class="check-label note"><input id="includeShorts" type="checkbox"> Shortsも含める</label>
       <span id="bookmarkStatus" class="muted note">ブックマーク未同期</span>
+      <span id="checkErrors" class="muted note" hidden></span>
     </section>
-    <section class="panel">
+    <section class="panel panel-record">
       <h2>記録と表示</h2>
       <div class="row">
         <button id="exportState" disabled>記録を書き出す</button>
@@ -364,10 +377,14 @@
         <button id="undo" disabled>直前のバッチを戻す</button>
       </div>
       <label class="check-label note"><input id="groupTabs" type="checkbox" checked> 開いたタブをグループ化する</label>
-      <label class="check-label note"><input id="includeShorts" type="checkbox"> Shortsも含める</label>
     </section>
   </div>
 </div></header>
+<div class="wrap"><div id="filterRow" aria-label="未確認の検索・絞り込み">
+  <input id="queueSearch" type="search" placeholder="タイトル・チャンネル名で検索" aria-label="タイトル・チャンネル名で検索" disabled>
+  <select id="channelFilter" aria-label="チャンネルで絞り込む" disabled><option value="">全てのチャンネル</option></select>
+  <button id="clearFilter" disabled>クリア</button>
+</div></div>
 <main id="list"></main>
 <dialog id="restoreDialog" class="dialog-box dialog-small">
   <h2>記録を復元する</h2>

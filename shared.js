@@ -37,25 +37,6 @@ globalThis.BookmarkSync = (() => {
     roots.forEach(node => walk(node, [], false));
   }
 
-  // 設定画面で選べるフォルダ一覧（ルートを除く全フォルダ）
-  function listFoldersFromTree(tree) {
-    const folders = [];
-    walkTree(tree, (node, path) => {
-      if (node.id !== "0" && Array.isArray(node.children)) {
-        folders.push({
-          id: node.id,
-          title: node.title || "(無名フォルダ)",
-          path: [...path, node.title || "(無名フォルダ)"].join(" / ")
-        });
-      }
-    });
-    return folders;
-  }
-
-  async function listFolders() {
-    return listFoldersFromTree(await chrome.bookmarks.getTree());
-  }
-
   function findFolderById(tree, id) {
     if (!id) return null;
     let found = null;
@@ -236,7 +217,19 @@ globalThis.BookmarkSync = (() => {
     return { folderName, rootCount: roots.length, folderCount: existing.length };
   }
 
-  async function syncBookmarks(reason = "manual") {
+  // 同期同士が重なると、古い読み取り結果で対象フォルダ設定を上書きし得るため直列化する。
+  // 画面とバックグラウンドの間でも効くよう、使える環境ではWeb Locksを使う。
+  let syncChain = Promise.resolve();
+  function withSyncLock(fn) {
+    if (globalThis.navigator?.locks?.request) {
+      return navigator.locks.request("shinchaku-checker-bookmark-sync", fn);
+    }
+    const result = syncChain.then(fn, fn);
+    syncChain = result.catch(() => {});
+    return result;
+  }
+
+  async function syncBookmarksInner(reason = "manual") {
     const stored = await chrome.storage.local.get([
       "bookmarkSources", "targetFolderId", "targetFolderName",
       "targetFolderIds", "knownFolderIds", "queue", "channelIds"
@@ -283,6 +276,10 @@ globalThis.BookmarkSync = (() => {
     if (firstRoot) {
       toSave.targetFolderId = firstRoot.id;
       toSave.targetFolderName = firstRoot.title;
+    } else {
+      // 全解除時は旧キーも消す（書き出し・復元で復活させない）
+      toSave.targetFolderId = "";
+      toSave.targetFolderName = "";
     }
     const remapped = remapQueueCategories(
       Array.isArray(stored.queue) ? stored.queue : [],
@@ -291,6 +288,10 @@ globalThis.BookmarkSync = (() => {
     if (remapped.changed) toSave.queue = remapped.queue;
     await chrome.storage.local.set(toSave);
     return { sources, summary };
+  }
+
+  function syncBookmarks(reason = "manual") {
+    return withSyncLock(() => syncBookmarksInner(reason));
   }
 
   // ダイアログ表示用に、フォルダ木と現在の対象集合を返す
@@ -307,28 +308,22 @@ globalThis.BookmarkSync = (() => {
     };
   }
 
-  async function setTargetFolders(folderIds) {
-    const tree = await chrome.bookmarks.getTree();
-    const flat = flattenFolders(folderTreeFromTree(tree));
-    await chrome.storage.local.set({
-      targetFolderIds: [...new Set(asIdArray(folderIds))],
-      knownFolderIds: flat.map(f => f.id)
+  function setTargetFolders(folderIds) {
+    // 設定の書き込みと同期の間へ別同期が割り込まないよう、まとめて直列化する
+    return withSyncLock(async () => {
+      const tree = await chrome.bookmarks.getTree();
+      const flat = flattenFolders(folderTreeFromTree(tree));
+      await chrome.storage.local.set({
+        targetFolderIds: [...new Set(asIdArray(folderIds))],
+        knownFolderIds: flat.map(f => f.id)
+      });
+      return syncBookmarksInner("target-folders-changed");
     });
-    return syncBookmarks("target-folders-changed");
   }
 
 
   return {
-    classify,
-    listFoldersFromTree,
-    listFolders,
-    findFolderById,
-    findTargetFolder,
-    folderTreeFromTree,
-    flattenFolders,
     subtreeIds,
-    collectSources,
-    remapQueueCategories,
     syncBookmarks,
     getFolderSelection,
     setTargetFolders
