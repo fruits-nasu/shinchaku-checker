@@ -358,11 +358,11 @@ function isFilterActive() {
   return Boolean(queueSearchText.trim() || queueChannelFilter);
 }
 function filteredQueue() {
-  const query = queueSearchText.trim().toLocaleLowerCase("ja");
+  const query = queueSearchText.trim().toLocaleLowerCase(window.I18N?.locale() || "ja-JP");
   return queue.filter(v => {
     if (queueChannelFilter && (v.channel_title || "") !== queueChannelFilter) return false;
     if (!query) return true;
-    return `${v.title || ""} ${v.channel_title || ""}`.toLocaleLowerCase("ja").includes(query);
+    return `${v.title || ""} ${v.channel_title || ""}`.toLocaleLowerCase(window.I18N?.locale() || "ja-JP").includes(query);
   });
 }
 function refreshChannelFilterOptions() {
@@ -374,7 +374,7 @@ function refreshChannelFilterOptions() {
   const key = channels.join("\u0000");
   if (key !== channelFilterOptionsKey) {
     channelFilterOptionsKey = key;
-    select.innerHTML = '<option value="">全てのチャンネル</option>' +
+    select.innerHTML = '<option value="">全ての対象</option>' +
       channels.map(name => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join("");
   }
   if (select.value !== queueChannelFilter) select.value = queueChannelFilter;
@@ -427,7 +427,7 @@ function render(message = "") {
       <div class="card-foot">${isShort(v) ? `<span class="shorts-chip">Shorts</span>` : ""}</div>
         ${duration ? `<span class="duration-badge">${duration}</span>` : ""}
       </div>
-      <div class="published-date"><span class="channel"><span class="avatar" style="background:hsl(${hue},45%,42%)" aria-hidden="true">${escapeHtml(initial)}</span><span class="channel-name">${escapeHtml(channel)}</span></span><span class="date">${escapeHtml((v.published || "").slice(0, 10).replaceAll("-", "/"))}</span></div>
+      <div class="published-date"><span class="channel"><span class="avatar" style="background:hsl(${hue},45%,42%)" aria-hidden="true">${escapeHtml(initial)}</span><span class="channel-name">${escapeHtml(channel)}</span></span><span class="date">${escapeHtml(window.I18N ? I18N.formatCardDate(v.published) : (v.published || "").slice(0, 10).replaceAll("-", "/"))}</span></div>
       <div class="title-wrap${listUrl ? " has-list" : ""}"><span class="title" title="${escapeHtml(v.title)}"><a href="${escapeHtml(v.url)}" target="_blank" rel="noopener">${escapeHtml(v.title)}</a></span>${listUrl ? `<a class="source-link" href="${escapeHtml(listUrl)}" target="_blank" rel="noopener" title="チャンネルの動画一覧ページを開く">一覧</a>` : ""}</div>
     </label>`;
   }).join("") : (isFilterActive() && queue.length
@@ -785,7 +785,7 @@ async function onRestoreFile(file) {
     // stateは正規化済みで常にキーを持つため、元ファイルにあったかを別に覚える
     hasRegisteredChannels: "registeredChannels" in asObject(backup.state) };
   const when = backup.exportedAt
-    ? new Date(backup.exportedAt).toLocaleString("ja-JP") : "不明";
+    ? new Date(backup.exportedAt).toLocaleString(window.I18N?.locale() || "ja-JP") : "不明";
   // 件数は正規化後（Shorts・重複・確認済みとの重複を除いた後）で出す
   $("restoreSummary").innerHTML =
     `書き出し日時: ${escapeHtml(when)}<br>` +
@@ -839,7 +839,7 @@ async function applyRestore() {
 
 function applyUiVisibility() {
   document.body.classList.toggle("ui-hidden", uiHidden);
-  $("toggleUiSuffix").textContent = uiHidden ? "を表示" : "を隠す";
+  $("toggleUi").textContent = uiHidden ? "UIを表示" : "UIを隠す";
 }
 async function toggleUi() {
   if (!loaded) return;
@@ -1127,7 +1127,7 @@ function renderBookmarkStatus(message = "") {
     return;
   }
   const when = bookmarkSync.lastSyncedAt
-    ? new Date(bookmarkSync.lastSyncedAt).toLocaleString("ja-JP") : "";
+    ? new Date(bookmarkSync.lastSyncedAt).toLocaleString(window.I18N?.locale() || "ja-JP") : "";
   el.textContent =
     `対象「${bookmarkSync.folderName}」同期済み: YouTube ${bookmarkSync.youtubeTotal}件・Web ${bookmarkSync.webTotal || 0}件` +
     (bookmarkSync.addedCount ? `／追加 ${bookmarkSync.addedCount}件` : "") +
@@ -2249,11 +2249,11 @@ function renderBackfillTree() {
       entries.map(entry => {
         const state = entry.channelId ? backfillState[entry.channelId] : null;
         const note = state
-          ? (state.fetchedAll ? "（全て取得済み）" : `（${String(state.oldestFetchedAt || "").slice(0, 10).replaceAll("-", "/")}頃まで取得済み）`)
+          ? (state.fetchedAll ? "（全て取得済み）" : `（${(window.I18N ? I18N.formatCardDate(state.oldestFetchedAt) : String(state.oldestFetchedAt || "").slice(0, 10).replaceAll("-", "/"))}頃まで取得済み）`)
           : "";
         return `<label class="backfill-channel">
           <input type="checkbox" data-backfill-channel="${escapeHtml(entry.key)}" ${backfillSelected.has(entry.key) ? "checked" : ""}>
-          <span>${escapeHtml(entry.title)} <span class="backfill-note">${escapeHtml(note)}</span></span>
+          <span><span class="backfill-channel-name">${escapeHtml(entry.title)}</span> <span class="backfill-note">${escapeHtml(note)}</span></span>
         </label>`;
       }).join("");
   }).join("") || '<div class="muted">該当するチャンネルがありません</div>';

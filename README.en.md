@@ -1,0 +1,105 @@
+# New Content Checker v0.9.1
+
+A Chrome extension that lets you review new videos and articles from YouTube channels and websites in your bookmark folders, and open the ones you choose in tabs. You can also choose to include YouTube Shorts.
+
+[日本語 README](README.md)
+
+- The main screen with the controls shown. You can change which bookmark folders are checked and access other features from here.
+![New Content Checker main screen with controls shown](docs/screenshot_en_1.jpg)
+
+- With the UI hidden, only the top bar remains, leaving more room to review cards. Clicking “Open checked items…” opens them in tabs, marks everything shown as reviewed, and loads the next batch.
+![New Content Checker with the UI hidden](docs/screenshot_en_2.jpg)
+
+## Download
+
+Download the latest ZIP from **Releases**. On a PC, it is in the middle of the right-hand section.
+
+## Install
+
+1. Extract the ZIP and put the folder containing `manifest.json` somewhere easy to find.
+2. Open `chrome://extensions` in Chrome and turn on “Developer mode” in the top right.
+3. Click “Load unpacked” and choose the extracted folder.
+4. Click the toolbar icon to open it in a full tab.
+
+## First use
+
+1. If you don’t have a folder yet, create one in your bookmarks and bookmark the YouTube channel pages or websites in it.
+2. Click “Choose bookmark folder”, select the folders containing the channels or websites you want to check, and click “OK”. Choosing a parent folder also includes its subfolders. You can choose multiple folders.
+3. To include non-YouTube sites, click “Allow site access” and allow it in Chrome’s confirmation. Of these sites, only the ones you allow are checked.
+4. Click “Check for new content”. The first time a channel or site is checked, items from the past month are added to your unreviewed list (up to the 15 latest videos per YouTube channel). After that, only new items are added.
+
+## Daily use
+
+- Unreviewed items are shown as cards. Items from the same channel are grouped together, newest first. All items are checked by default.
+- Keep the items you want to open checked and click “Open checked items and mark these N as reviewed” in the top bar. Only checked items open in background tabs, and everything shown is marked as reviewed. Tabs open oldest first within each channel.
+- Choose 10, 30, or 50 items per batch in the top bar.
+- Search by title or channel name, or filter by source (“All sources” by default), using the search row above the cards. While a filter is applied, only the items shown can be marked as reviewed; hidden items stay unreviewed. Use “Clear” to remove the filter.
+- Use “Select all” and “Deselect all” to check or uncheck all shown items.
+- Click “List” on a card to open that channel’s video list (or a website’s article list) in a new tab.
+- Hide the controls with the “Hide UI” button or the `H` key. Click “Show UI” or press `H` again to bring them back.
+- Switch the interface language between Japanese and English with the language button at the top right. The choice is saved.
+- Move between cards with the arrow keys, and press the space key to check or uncheck them.
+- YouTube videos added by a check or by “Add older videos” show their length (for example, 12:34) at the bottom right of the thumbnail. Videos whose length could not be retrieved don’t show it.
+
+## Other buttons
+
+- **Refresh bookmarks**: Reloads the bookmark folder structure. It does not fetch videos or articles.
+- **Add older videos**: Choose channels and a period (from just the past month to all videos, or a custom date) and add older videos as unreviewed. Click “Preview count” to see how many will be added. If more than 300 items will be added, a confirmation appears first because fetching video lengths may take a few minutes. YouTube Shorts are included when “Include YouTube Shorts” is on.
+- **Include YouTube Shorts**: A setting in the “Check for new content” panel. When on, YouTube Shorts are included in checks and in “Add older videos”. It is off by default. Turning it off doesn’t remove Shorts already in your unreviewed list.
+- **Undo last batch**: Moves the items you just marked as reviewed back to unreviewed. Opened tabs are not closed.
+- **Group opened tabs**: When on, opened tabs are placed in one tab group.
+- **Skip and continue / Stop**: Available only while a check is running. “Skip and continue” skips the channel or site being fetched and moves on; “Stop” stops the whole check.
+- **Dark mode / Light mode**: Switches between dark and light themes.
+- **Import channel subscriptions (CSV)**: Import a CSV containing channel IDs (such as the subscriptions CSV from Google Takeout) to check those channels in addition to your bookmarks. The first check of each new channel adds videos from the past month, limited to the 15 latest videos. Re-importing adds only the new channels, and channels missing from the CSV are no longer monitored (existing unreviewed items remain).
+- **Stop monitoring channels**: Stops monitoring all imported channels. Existing unreviewed items remain.
+
+Bookmark folders are tracked by ID, so they stay synced even if you rename or move them. New subfolders under a selected folder are included automatically. Deselecting a folder excludes it starting with the next check, but existing unreviewed items remain.
+
+## Records and updates
+
+- Records such as unreviewed and reviewed items are normally stored only in your Chrome. Use “Export records” in “Records & display” to save them to a file (including your monitored channel list) and “Restore records” to load them back. When restoring, choose “Merge with current records (reviewed items take priority; records on either side are kept)” or “Replace with the file’s records (current records will be deleted)”. To move to another PC, restore the exported file there.
+- When you receive a new version, overwrite the loaded folder with the contents of the new ZIP, then click the reload icon (↻) in `chrome://extensions`.
+- Deleting the extension deletes its records. Records also don’t carry over if you load it from a different folder, so always overwrite the same folder.
+
+## Notes
+
+- YouTube checks fetch up to the 15 latest videos per channel, so if you check infrequently, you may miss videos from channels that post often. Use “Add older videos” to recover them.
+- Websites are checked through their RSS/Atom feeds. Sites without a feed may not be fetchable.
+- If fetching fails for some channels or sites, the number of failures appears in the status display, and the names and reasons appear in the “Check for new content” panel. Successful items are processed as usual, and failed ones are retried on the next check.
+- Back up important records regularly with “Export records”.
+
+## Disclaimer
+
+- This is an unofficial tool made by an individual. It is not affiliated with YouTube or Google.
+- The author is not responsible for any damage caused by using this extension (loss of records, data corruption, effects on your account, and so on). Use it at your own risk.
+- Changes to YouTube or other sites may make it stop working without notice.
+- You are free to redistribute and modify it (MIT License). Please keep the copyright notice and license text when distributing.
+
+## Changelog
+
+### v0.9.1
+
+- Added a Japanese/English language switch for the interface.
+- Changed the card filter’s default from “All channels” to “All sources”.
+- Included Japanese and English README.txt files (README.txt / README.en.txt) in the ZIP.
+
+### v0.9.0
+
+- Added guidance on creating a bookmark folder to the first-run instructions.
+- Added search by title or channel name and filtering by source for unreviewed items.
+- Fetch failures during a check now show a count in the status display and reasons in the “Check for new content” panel.
+- Other tasks can no longer be started while importing a channel subscriptions CSV or exporting records.
+- Fixed YouTube Shorts fetching. Shorts skipped while “Include YouTube Shorts” was off can now be fetched after turning it on, in checks and in “Add older videos”.
+- Moved “Include YouTube Shorts” to the “Check for new content” panel. Turning it off no longer removes Shorts already in your unreviewed list.
+- Videos added by “Add older videos” now show their length. A confirmation appears first when more than 300 items will be added.
+
+### v0.1.11
+
+- Video cards now show the video length at the bottom right of the thumbnail.
+- Added channel subscriptions CSV import and an option to stop monitoring imported channels.
+- Move between cards with the arrow keys and toggle checks with the space key.
+- Moved the “List” button to the right end of the third line of the title.
+- Fixed a bug that deleted monitored channels when replacing records with an old-format file.
+- Other minor bug fixes.
+
+Author: [フルーツ好きのなす](https://github.com/fruits-nasu)

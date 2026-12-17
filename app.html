@@ -312,6 +312,14 @@
   #firstRunGuide p{margin:0;flex:1 1 320px}
   .item:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
   @media (max-width:1100px){.toolbar{flex-wrap:wrap}#status{flex:1 1 100%;margin-left:0;order:3}#batchSizeSwitch{margin-left:0}}
+  /* 英語表示: 長い文言でも上部バーとパネルが崩れないよう少し詰める */
+  body.lang-en .toolbar{gap:4px}
+  body.lang-en #openBatch{font-size:13px;padding:9px 10px;white-space:normal;line-height:1.25}
+  body.lang-en #checkUpdatesTop{min-width:92px;font-size:13px}
+  body.lang-en .panel .row button{font-size:12.5px;padding:7px 10px}
+  body.lang-en .lede{max-width:1240px}
+  body.lang-en #status{min-width:170px}
+  @media (max-width:1100px){body.lang-en .toolbar{flex-wrap:wrap}}
 </style>
 </head>
 <body>
@@ -329,13 +337,13 @@
       <button id="checkAll" title="表示中の全てにチェックを入れる" disabled>全てチェック</button>
       <button id="uncheckAll" title="表示中の全てのチェックを外す" disabled>全て外す</button>
     </div>
-    <button id="toggleUi" title="キーボードの H でも切り替えられます">UI<span id="toggleUiSuffix">を隠す</span></button>
+    <button id="toggleUi" title="キーボードの H でも切り替えられます">UIを隠す</button>
   </div>
 </div>
 <header id="controls"><div class="wrap">
   <div class="title-row">
     <h1>新着チェッカー</h1>
-    <span class="title-actions"><button id="toggleTheme">ダークモード</button><button id="resumeWork" disabled>作業再開</button><button id="stopWork" disabled>作業停止</button></span>
+    <span class="title-actions"><button id="toggleLanguage" title="Language / 言語">English</button><button id="toggleTheme">ダークモード</button><button id="resumeWork" disabled>作業再開</button><button id="stopWork" disabled>作業停止</button></span>
   </div>
   <p class="lede">対象フォルダのチャンネル・サイトの新着を未確認に並べます。チェックを残したものだけを開き、表示中の全件を確認済みにします。Shortsは設定で含めることもできます。</p>
   <div id="firstRunGuide" hidden>
@@ -382,7 +390,7 @@
 </div></header>
 <div class="wrap"><div id="filterRow" aria-label="未確認の検索・絞り込み">
   <input id="queueSearch" type="search" placeholder="タイトル・チャンネル名で検索" aria-label="タイトル・チャンネル名で検索" disabled>
-  <select id="channelFilter" aria-label="チャンネルで絞り込む" disabled><option value="">全てのチャンネル</option></select>
+  <select id="channelFilter" aria-label="チャンネルで絞り込む" disabled><option value="">全ての対象</option></select>
   <button id="clearFilter" disabled>クリア</button>
 </div></div>
 <main id="list"></main>
@@ -437,6 +445,7 @@
     <button id="backfillAdd" class="primary" disabled>未確認に追加</button>
   </div>
 </dialog>
+<script src="i18n.js"></script>
 <script src="shared.js"></script>
 <script src="app.js"></script>
 </body>

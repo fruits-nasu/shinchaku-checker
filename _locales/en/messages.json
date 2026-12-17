@@ -1,0 +1,11 @@
+{
+  "appName": {
+    "message": "New Content Checker"
+  },
+  "appDesc": {
+    "message": "Review new videos and articles from YouTube channels and websites in your bookmark folders as unreviewed cards. YouTube Shorts can optionally be included."
+  },
+  "actionTitle": {
+    "message": "New Content Checker (open full screen)"
+  }
+}
