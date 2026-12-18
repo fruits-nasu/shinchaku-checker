@@ -1,4 +1,4 @@
-# New Content Checker v0.9.1
+# New Content Checker v0.9.5
 
 A Chrome extension that lets you review new videos and articles from YouTube channels and websites in your bookmark folders, and open the ones you choose in tabs. You can also choose to include YouTube Shorts.
 
@@ -64,7 +64,8 @@ Bookmark folders are tracked by ID, so they stay synced even if you rename or mo
 ## Notes
 
 - YouTube checks fetch up to the 15 latest videos per channel, so if you check infrequently, you may miss videos from channels that post often. Use “Add older videos” to recover them.
-- Websites are checked through their RSS/Atom feeds. Sites without a feed may not be fetchable.
+- Websites are checked through their RSS/Atom feeds. Sites without a feed may not be fetchable. If a feed is on a different domain and cannot be fetched, only when a message asks for additional access, follow it to click “Allow site access”, allow it, and check again.
+- Feeds whose latest article is over 90 days old are shown as such in the “Check for new content” panel. This is not a fetch failure.
 - If fetching fails for some channels or sites, the number of failures appears in the status display, and the names and reasons appear in the “Check for new content” panel. Successful items are processed as usual, and failed ones are retried on the next check.
 - Back up important records regularly with “Export records”.
 
@@ -77,9 +78,30 @@ Bookmark folders are tracked by ID, so they stay synced even if you rename or mo
 
 ## Changelog
 
+### v0.9.5
+
+- Fixed settings and selection changes reordering unreviewed cards, and records from another tab being overwritten by an older tab.
+- Shortened feed discovery waits and stopped storing oversized embedded thumbnails.
+- Included the license text (LICENSE) in the ZIP.
+
+### v0.9.4
+
+- Fixed unreviewed cards sometimes changing order when checking or unchecking items.
+
+### v0.9.3
+
+- Added `/rss.xml` and `/rss/index` as website feed candidates. They are tried only when the existing candidates do not find a feed.
+
+### v0.9.2
+
+- Improved thumbnail fetching for websites, including images in article bodies and feeds in other formats. Empty thumbnails on existing unreviewed articles are also filled in on the next check.
+- When a site’s feed is on a different domain and cannot be fetched, its access can now be allowed with “Allow site access” when a message asks for it.
+- Feeds whose latest article is over 90 days old are now shown as such.
+
 ### v0.9.1
 
 - Added a Japanese/English language switch for the interface.
+- Changed the card filter’s default from “All channels” to “All sources”.
 - Included Japanese and English README.txt files (README.txt / README.en.txt) in the ZIP.
 
 ### v0.9.0

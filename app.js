@@ -91,6 +91,45 @@ let channelIds = {};
 let seenVideoIds = new Set();
 let checkedChannelIds = new Set();
 let feedUrls = {};
+let pendingFeedOrigins = {}; // source URL -> 追加許可が必要なフィードoriginパターン[]
+const MAX_DATA_THUMBNAIL_LENGTH = 256 * 1024;
+const MAX_FEED_RESPONSE_BYTES = 8 * 1024 * 1024;
+function prunePendingFeedOrigins(sources = bookmarkSources) {
+  const current = new Set((sources || [])
+    .filter(src => src && src.type === "non_youtube" && typeof src.url === "string")
+    .map(src => src.url));
+  let changed = false;
+  for (const sourceUrl of Object.keys(pendingFeedOrigins)) {
+    if (!current.has(sourceUrl)) { delete pendingFeedOrigins[sourceUrl]; changed = true; }
+  }
+  return changed;
+}
+async function readResponseTextLimited(response, maxBytes = MAX_FEED_RESPONSE_BYTES) {
+  const declared = Number(response.headers?.get?.("content-length"));
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    throw new Error("応答が大きすぎます");
+  }
+  if (!response.body?.getReader) {
+    const text = await response.text();
+    if (new TextEncoder().encode(text).length > maxBytes) throw new Error("応答が大きすぎます");
+    return text;
+  }
+  const reader = response.body.getReader();
+  const chunks = []; let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel().catch(() => {});
+      throw new Error("応答が大きすぎます");
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(total); let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+  return new TextDecoder().decode(bytes);
+}
 let checkedWebSources = new Set();
 let backfillState = {};
 const selectionState = new Map();
@@ -133,6 +172,9 @@ function normalizeItem(v) {
                      "found_at", "processed_at"]) {
     item[key] = asString(v[key]);
   }
+  if (/^data:image\//i.test(item.thumbnail) && item.thumbnail.length > MAX_DATA_THUMBNAIL_LENGTH) {
+    item.thumbnail = "";
+  }
   item.categories = Array.isArray(v.categories)
     ? v.categories.map(asString).filter(Boolean)
     : (typeof v.categories === "string" && v.categories ? [v.categories] : []);
@@ -159,6 +201,24 @@ function normalizeStringMap(v) {
   const out = {};
   for (const [key, value] of Object.entries(asObject(v))) {
     if (typeof value === "string") out[key] = value;
+  }
+  return out;
+}
+function normalizePendingFeedOrigins(v) {
+  const out = {};
+  for (const [sourceUrl, origins] of Object.entries(asObject(v))) {
+    try {
+      const source = new URL(sourceUrl);
+      if (!["http:", "https:"].includes(source.protocol)) continue;
+    } catch { continue; }
+    const valid = [...new Set(asStringArray(origins).filter(pattern => {
+      try {
+        const url = new URL(pattern.replace(/\/\*$/, ""));
+        return ["http:", "https:"].includes(url.protocol) &&
+          pattern === `${url.origin}/*`;
+      } catch { return false; }
+    }))];
+    if (valid.length) out[sourceUrl] = valid;
   }
   return out;
 }
@@ -191,6 +251,7 @@ function normalizeStateObject(raw) {
   state.seenVideoIds = asStringArray(data.seenVideoIds);
   state.checkedChannelIds = asStringArray(data.checkedChannelIds);
   state.feedUrls = normalizeStringMap(data.feedUrls);
+  state.pendingFeedOrigins = normalizePendingFeedOrigins(data.pendingFeedOrigins);
   state.checkedWebSources = asStringArray(data.checkedWebSources);
   state.batchSizeMigratedTo10 = Boolean(data.batchSizeMigratedTo10);
   state.backfillState = {};
@@ -224,7 +285,7 @@ async function save() {
     queue, processed, lastBatch, batchSize, uiHidden, lastAddedMessage,
     channelIds, seenVideoIds: [...seenVideoIds],
     checkedChannelIds: [...checkedChannelIds],
-    feedUrls, checkedWebSources: [...checkedWebSources], batchSizeMigratedTo10, backfillState,
+    feedUrls, pendingFeedOrigins, checkedWebSources: [...checkedWebSources], batchSizeMigratedTo10, backfillState,
     updateSelection: Object.fromEntries(selectionState),
     groupTabs: $("groupTabs") ? $("groupTabs").checked : true,
     includeShorts, registeredChannels
@@ -235,6 +296,16 @@ async function save() {
 async function savePartial(values) {
   if (!loaded) return;
   await chrome.storage.local.set(values);
+}
+
+async function saveSelection(previousSelection) {
+  try {
+    await savePartial({ updateSelection: Object.fromEntries(selectionState) });
+  } catch (error) {
+    selectionState.clear();
+    for (const [key, value] of previousSelection) selectionState.set(key, value);
+    render(`選択状態を保存できませんでした: ${error.message}`);
+  }
 }
 
 // 実行中・読み込み中は関係するボタンを無効化する
@@ -286,7 +357,7 @@ async function load() {
     const data = await chrome.storage.local.get([
       "queue", "processed", "lastBatch", "batchSize", "uiHidden", "lastAddedMessage",
       "bookmarkSources", "bookmarkSync", "channelIds",
-      "seenVideoIds", "checkedChannelIds", "feedUrls", "checkedWebSources", "backfillState",
+      "seenVideoIds", "checkedChannelIds", "feedUrls", "pendingFeedOrigins", "checkedWebSources", "backfillState",
       "batchSizeMigratedTo10", "updateSelection", "groupTabs", "includeShorts",
       "registeredChannels"
     ]);
@@ -315,6 +386,7 @@ async function load() {
     seenVideoIds = new Set(state.seenVideoIds);
     checkedChannelIds = new Set(state.checkedChannelIds);
     feedUrls = state.feedUrls;
+    pendingFeedOrigins = state.pendingFeedOrigins;
     checkedWebSources = new Set(state.checkedWebSources);
     backfillState = state.backfillState;
     selectionState.clear();
@@ -575,7 +647,7 @@ async function undoInner() {
 const BACKUP_KEYS = [
   "queue", "processed", "lastBatch", "batchSize", "uiHidden", "lastAddedMessage",
   "channelIds", "seenVideoIds", "checkedChannelIds",
-  "feedUrls", "checkedWebSources", "batchSizeMigratedTo10", "backfillState",
+  "feedUrls", "pendingFeedOrigins", "checkedWebSources", "batchSizeMigratedTo10", "backfillState",
   "targetFolderId", "targetFolderName", "targetFolderIds", "knownFolderIds",
   "updateSelection", "groupTabs", "includeShorts", "registeredChannels"
 ];
@@ -681,6 +753,15 @@ function mergeBackupState(currentRaw, incomingRaw) {
   merged.knownFolderIds = union(current.knownFolderIds, incoming.knownFolderIds);
   merged.channelIds = { ...incoming.channelIds, ...current.channelIds };
   merged.feedUrls = { ...incoming.feedUrls, ...current.feedUrls };
+  merged.pendingFeedOrigins = {};
+  for (const sourceUrl of new Set([
+    ...Object.keys(incoming.pendingFeedOrigins),
+    ...Object.keys(current.pendingFeedOrigins)
+  ])) {
+    merged.pendingFeedOrigins[sourceUrl] = union(
+      incoming.pendingFeedOrigins[sourceUrl] || [],
+      current.pendingFeedOrigins[sourceUrl] || []);
+  }
   merged.backfillState = { ...incoming.backfillState, ...current.backfillState };
   merged.updateSelection = { ...incoming.updateSelection, ...current.updateSelection };
   merged.lastBatch = current.lastBatch;
@@ -704,7 +785,7 @@ function replaceBackupState(currentRaw, incomingRaw) {
   const raw = asObject(incomingRaw);
   // 旧形式など、ファイルに無いキーは今の値を残す（初期化しない）
   for (const key of ["channelIds", "seenVideoIds", "checkedChannelIds", "feedUrls",
-                     "checkedWebSources", "backfillState", "batchSize", "uiHidden",
+                     "pendingFeedOrigins", "checkedWebSources", "backfillState", "batchSize", "uiHidden",
                      "lastAddedMessage", "groupTabs", "includeShorts", "updateSelection"]) {
     if (!(key in raw)) replaced[key] = current[key];
   }
@@ -723,6 +804,15 @@ function replaceBackupState(currentRaw, incomingRaw) {
 async function resolveBackupFolders(backup) {
   // 別プロフィールではブックマークIDが変わるため、IDが無ければパスで探し直す
   const state = normalizeStateObject(backup.state);
+  // 正規化で初期値が入るため、元ファイルに無いキーは不在のまま渡し、
+  // 置き換え復元で現在値を残せるようにする。
+  const rawState = asObject(backup.state);
+  for (const key of ["channelIds", "seenVideoIds", "checkedChannelIds", "feedUrls",
+                     "pendingFeedOrigins", "checkedWebSources", "backfillState", "batchSize",
+                     "uiHidden", "lastAddedMessage", "groupTabs", "includeShorts",
+                     "updateSelection", "registeredChannels"]) {
+    if (!(key in rawState)) delete state[key];
+  }
   if (!state.targetFolderIds.length) return { state, missing: 0 };
   const tree = await chrome.bookmarks.getTree();
   const { byId, byPath } = folderPathsFromTree(tree);
@@ -783,7 +873,8 @@ async function onRestoreFile(file) {
     hasFolderSetting: "targetFolderIds" in asObject(backup.state)
       || "targetFolderId" in asObject(backup.state),
     // stateは正規化済みで常にキーを持つため、元ファイルにあったかを別に覚える
-    hasRegisteredChannels: "registeredChannels" in asObject(backup.state) };
+    hasRegisteredChannels: "registeredChannels" in asObject(backup.state),
+    hasPendingFeedOrigins: "pendingFeedOrigins" in asObject(backup.state) };
   const when = backup.exportedAt
     ? new Date(backup.exportedAt).toLocaleString(window.I18N?.locale() || "ja-JP") : "不明";
   // 件数は正規化後（Shorts・重複・確認済みとの重複を除いた後）で出す
@@ -813,7 +904,8 @@ async function applyRestore() {
       ? replaceBackupState(current, pendingRestore.state)
       : mergeBackupState(current, pendingRestore.state);
     if (mode === "replace" &&
-        (!pendingRestore.hasFolderSetting || !pendingRestore.hasRegisteredChannels)) {
+        (!pendingRestore.hasFolderSetting || !pendingRestore.hasRegisteredChannels ||
+         !pendingRestore.hasPendingFeedOrigins)) {
       // 旧形式（対象フォルダ設定・登録チャンネルなし）は今の設定を残す
       const cur = normalizeStateObject(current);
       if (!pendingRestore.hasFolderSetting) {
@@ -824,6 +916,9 @@ async function applyRestore() {
       }
       if (!pendingRestore.hasRegisteredChannels) {
         next.registeredChannels = cur.registeredChannels;
+      }
+      if (!pendingRestore.hasPendingFeedOrigins) {
+        next.pendingFeedOrigins = cur.pendingFeedOrigins;
       }
     }
     // 保存前に必ず同じ正規化を通す
@@ -864,11 +959,11 @@ document.addEventListener("keydown", e => {
 $("list").addEventListener("change", e => {
   if (!loaded || batchRunning || busyTask) return;
   if (e.target.matches("input[type=checkbox][data-key]")) {
+    const previousSelection = new Map(selectionState);
     const key = e.target.dataset.key;
     selectionState.set(key, e.target.checked);
     refreshExecuteButton();
-    savePartial({ updateSelection: Object.fromEntries(selectionState) })
-      .catch(error => console.error(error));
+    saveSelection(previousSelection);
   }
 });
 $("openBatch").addEventListener("click", openBatch);
@@ -915,22 +1010,22 @@ $("includeShorts").addEventListener("change", async () => {
 });
 $("checkAll").addEventListener("click", () => {
   if (!loaded || batchRunning || busyTask) return;
+  const previousSelection = new Map(selectionState);
   document.querySelectorAll("#list input[type=checkbox]").forEach(el => {
     el.checked = true;
     if (el.dataset.key) selectionState.set(el.dataset.key, true);
   });
-  savePartial({ updateSelection: Object.fromEntries(selectionState) })
-    .catch(error => console.error(error));
+  saveSelection(previousSelection);
   refreshExecuteButton();
 });
 $("uncheckAll").addEventListener("click", () => {
   if (!loaded || batchRunning || busyTask) return;
+  const previousSelection = new Map(selectionState);
   document.querySelectorAll("#list input[type=checkbox]").forEach(el => {
     el.checked = false;
     if (el.dataset.key) selectionState.set(el.dataset.key, false);
   });
-  savePartial({ updateSelection: Object.fromEntries(selectionState) })
-    .catch(error => console.error(error));
+  saveSelection(previousSelection);
   refreshExecuteButton();
 });
 for (const button of document.querySelectorAll("[data-batch-size]")) {
@@ -1139,6 +1234,9 @@ async function syncBookmarksFromFolder(reason = "manual") {
   const { sources, summary } = await BookmarkSync.syncBookmarks(reason);
   bookmarkSources = sources;
   bookmarkSync = summary;
+  if (loaded && prunePendingFeedOrigins(sources)) {
+    savePartial({ pendingFeedOrigins }).catch(error => console.error(error));
+  }
   renderBookmarkStatus();
   return summary;
 }
@@ -1222,7 +1320,136 @@ function parseRss(xmlText) {
 }
 
 // ---------- YouTube以外のWebサイト（RSS/Atom） ----------
-function parseWebFeed(xmlText, source) {
+const IMAGE_URL_PATTERN = /\.(?:avif|bmp|gif|jpe?g|png|svg|webp)$/i;
+
+function decodeHtmlEntities(text) {
+  return String(text || "")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&amp;/gi, "&");
+}
+
+// サムネイル候補を絶対URLへそろえ、プレースホルダーや画像でないURLを除く。
+function normalizeThumbnailUrl(raw, baseUrl) {
+  let value = decodeHtmlEntities(raw).trim().replace(/^["']|["']$/g, "").trim();
+  if (!value || /\{\{|\}\}|\$\{/.test(value)) return "";
+  if (/^data:image\//i.test(value)) {
+    return value.length <= MAX_DATA_THUMBNAIL_LENGTH ? value : "";
+  }
+  if (value.startsWith("//")) value = `https:${value}`;
+  try {
+    const url = new URL(value, baseUrl);
+    if (!["http:", "https:"].includes(url.protocol)) return "";
+    return url.href;
+  } catch {
+    return "";
+  }
+}
+
+function looksLikeImageUrl(raw, baseUrl) {
+  const normalized = normalizeThumbnailUrl(raw, baseUrl);
+  if (!normalized) return false;
+  if (/^data:image\//i.test(normalized)) return true;
+  try {
+    return IMAGE_URL_PATTERN.test(new URL(normalized).pathname);
+  } catch {
+    return false;
+  }
+}
+
+function srcsetCandidates(srcset) {
+  const candidates = [];
+  const tokens = String(srcset || "").trim().split(/\s+/).filter(Boolean);
+  // URL内のカンマ（data URI含む）を区切りと誤認しないよう、空白区切りで読む。
+  for (let i = 0; i < tokens.length; i++) {
+    let url = tokens[i];
+    let descriptor = "";
+    if (url.endsWith(",")) {
+      url = url.replace(/,+$/, "");
+    } else if (/^\d+(?:\.\d+)?[wx],?$/.test(tokens[i + 1] || "")) {
+      descriptor = tokens[++i].replace(/,+$/, "");
+    }
+    if (!url) continue;
+    const width = descriptor.endsWith("w") ? Number.parseFloat(descriptor) : 0;
+    const density = descriptor.endsWith("x") ? Number.parseFloat(descriptor) : 0;
+    candidates.push({ url, score: width || density * 1000 });
+  }
+  return candidates.sort((a, b) => b.score - a.score).map(candidate => candidate.url);
+}
+function bodyImageCandidates(html) {
+  const candidates = [];
+  const imgPattern = /<img\b[^>]*>/gi;
+  let match;
+  while ((match = imgPattern.exec(String(html || ""))) !== null) {
+    const tag = match[0];
+    const attr = name => {
+      const found = tag.match(new RegExp(`(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, "i"));
+      return found ? (found[1] ?? found[2] ?? found[3] ?? "") : "";
+    };
+    // 遅延読み込みではsrcがプレースホルダーで、実画像がdata-*側にあることがある
+    candidates.push(
+      attr("data-src"), attr("data-original"), attr("data-lazy-src"),
+      attr("src"), ...srcsetCandidates(attr("srcset"))
+    );
+  }
+  return candidates.filter(Boolean);
+}
+
+// 専用欄を本文画像より優先し、各段階ではXML内の出現順に有効な候補を探す。
+function extractWebThumbnail(entry, source, feedUrl = "", articleUrl = "") {
+  const baseUrl = articleUrl || feedUrl || source.url;
+  const elements = [...entry.getElementsByTagName("*")];
+  const tiers = [[], [], [], [], [], []];
+  for (const el of elements) {
+    const type = (el.getAttribute("type") || "").toLowerCase();
+    const medium = (el.getAttribute("medium") || "").toLowerCase();
+    const url = el.getAttribute("url") || "";
+    if (el.localName === "thumbnail" && url) {
+      tiers[0].push(url);
+    } else if (el.localName === "content" && url &&
+               (type.startsWith("image/") || medium === "image" ||
+                (!type && !medium && looksLikeImageUrl(url, baseUrl)))) {
+      tiers[1].push(url);
+    } else if (el.localName === "enclosure" && url && type.startsWith("image/")) {
+      tiers[2].push(url);
+    } else if (el.localName === "enclosure" && url && !type &&
+               looksLikeImageUrl(url, baseUrl)) {
+      tiers[3].push(url);
+    } else if (el.localName === "img") {
+      tiers[4].push(
+        el.getAttribute("data-src") || "",
+        el.getAttribute("data-original") || "",
+        el.getAttribute("data-lazy-src") || "",
+        el.getAttribute("src") || "",
+        ...srcsetCandidates(el.getAttribute("srcset") || ""),
+        (el.textContent || "").trim()
+      );
+    }
+  }
+  // 専用欄・img要素で見つかれば、大きい本文HTMLは解析しない。
+  for (const tier of tiers.slice(0, 5)) {
+    for (const candidate of tier) {
+      const thumbnail = normalizeThumbnailUrl(candidate, baseUrl);
+      if (thumbnail) return thumbnail;
+    }
+  }
+  for (const name of ["encoded", "description", "summary", "content"]) {
+    for (const child of entry.children) {
+      if (child.localName === name) {
+        tiers[5].push(...bodyImageCandidates(child.textContent || ""));
+      }
+    }
+  }
+  for (const candidate of tiers[5]) {
+    const thumbnail = normalizeThumbnailUrl(candidate, baseUrl);
+    if (thumbnail) return thumbnail;
+  }
+  return "";
+}
+
+function parseWebFeed(xmlText, source, feedUrl = "") {
   const doc = new DOMParser().parseFromString(xmlText, "text/xml");
   if (doc.querySelector("parsererror")) throw new Error("フィードの解析に失敗しました");
   const rootName = doc.documentElement?.localName;
@@ -1251,7 +1478,7 @@ function parseWebFeed(xmlText, source) {
       }
     }
     if (link) {
-      try { link = new URL(link, source.url).href; } catch { /* そのまま使う */ }
+      try { link = new URL(link, feedUrl || source.url).href; } catch { /* そのまま使う */ }
     }
     const guid = childText(["guid", "id"]) || link;
     const dateText = childText(["pubDate", "published", "updated", "date"]);
@@ -1260,29 +1487,13 @@ function parseWebFeed(xmlText, source) {
       .filter(c => c.localName === "category" || c.localName === "subject")
       .map(c => (c.textContent || c.getAttribute("term") || "").trim())
       .filter(Boolean);
-    let thumbnail = "";
-    for (const el of entry.getElementsByTagName("*")) {
-      if ((el.localName === "thumbnail" || el.localName === "content") && el.getAttribute("url")) {
-        thumbnail = el.getAttribute("url");
-        break;
-      }
-      if (el.localName === "enclosure" && (el.getAttribute("type") || "").startsWith("image")) {
-        thumbnail = el.getAttribute("url") || "";
-        break;
-      }
-    }
-    if (!thumbnail) {
-      const html = childText(["encoded", "description", "summary", "content"]);
-      const match = html.match(/<img[^>]+src=["']([^"']+)["']/i);
-      if (match) thumbnail = match[1];
-    }
     return {
       video_id: `web:${guid}`,
       title: childText(["title"]),
       published: Number.isNaN(date) ? "" : new Date(date).toISOString(),
       channel_title: feedTitle || source.title,
       url: link,
-      thumbnail,
+      thumbnail: extractWebThumbnail(entry, source, feedUrl, link),
       feedCategories: categories
     };
   }).filter(item => item.title && item.url);
@@ -1300,48 +1511,82 @@ function parseWebFeed(xmlText, source) {
   return items;
 }
 
+async function unpermittedFeedOrigin(url, source) {
+  try {
+    const candidate = new URL(url);
+    const sourceUrl = new URL(source.url);
+    if (candidate.origin === sourceUrl.origin) return "";
+    const pattern = `${candidate.origin}/*`;
+    const granted = await chrome.permissions.contains({ origins: [pattern] });
+    return granted ? "" : pattern;
+  } catch {
+    return "";
+  }
+}
+
 async function fetchWebFeed(source) {
   const candidates = [];
-  const addCandidate = url => { if (url && !candidates.includes(url)) candidates.push(url); };
+  const triedUrls = new Set();
+  const addCandidate = (url, kind = "guessed") => {
+    if (url && !triedUrls.has(url) && !candidates.some(c => c.url === url)) {
+      candidates.push({ url, kind });
+    }
+  };
+  const permissionOrigins = new Set();
+  const rememberPermissionOrigin = async (url, error) => {
+    if (!error || error.isAbort || error.name !== "TypeError") return;
+    const pattern = await unpermittedFeedOrigin(url, source);
+    if (pattern) permissionOrigins.add(pattern);
+  };
+  const succeed = items => {
+    delete pendingFeedOrigins[source.url];
+    return items;
+  };
   if (feedUrls[source.url]) {
-    // キャッシュ済みフィードが使えれば、ページHTMLの取得を省く
     try {
       const cached = feedUrls[source.url];
+      triedUrls.add(cached);
       const response = await fetchAbortable(cached, { credentials: "omit" }, { timeoutMs: 30000 });
       if (response.ok) {
-        const items = parseWebFeed(await response.text(), source);
-        if (items.length) return items;
+        const items = parseWebFeed(await readResponseTextLimited(response), source, cached);
+        if (items.length) return succeed(items);
       }
     } catch (error) {
       if (error.isAbort) throw error;
-      /* 候補探索に進む */
+      await rememberPermissionOrigin(feedUrls[source.url], error);
     }
-    // キャッシュ済みURLは上で試行済みのため、候補で再度取得しない
   }
+  const explorationDeadline = Date.now() + 45000;
+  const remainingMs = () => explorationDeadline - Date.now();
   const parsed = new URL(source.url);
   const basePath = parsed.pathname.replace(/\/?$/, "/");
   addCandidate(`${parsed.origin}${basePath}feed/`);
   addCandidate(`${parsed.origin}${basePath}feed`);
-  // ページHTMLからフィードのURLを探す
   try {
-    const pageResponse = await fetchAbortable(source.url, { credentials: "omit" }, { timeoutMs: 30000 });
-    if (pageResponse.ok) {
-      const doc = new DOMParser().parseFromString(await pageResponse.text(), "text/html");
-      for (const link of doc.querySelectorAll('link[rel~="alternate"]')) {
-        const type = (link.getAttribute("type") || "").toLowerCase();
-        if (type.includes("rss") || type.includes("atom")) {
-          addCandidate(new URL(link.getAttribute("href"), source.url).href);
+    const timeoutMs = Math.min(15000, remainingMs());
+    if (timeoutMs > 0) {
+      const pageResponse = await fetchAbortable(source.url, { credentials: "omit" }, { timeoutMs });
+      if (pageResponse.ok) {
+        const doc = new DOMParser().parseFromString(
+          await readResponseTextLimited(pageResponse), "text/html");
+        for (const link of doc.querySelectorAll('link[rel~="alternate"]')) {
+          const type = (link.getAttribute("type") || "").toLowerCase();
+          const href = link.getAttribute("href");
+          if (!href || !(type.includes("rss") || type.includes("atom"))) continue;
+          try { addCandidate(new URL(href, source.url).href, "alternate"); }
+          catch { /* 不正なhrefだけ飛ばし、残りの候補収集を続ける */ }
         }
       }
     }
   } catch (error) {
-    if (error.isAbort) throw error; // 中断は候補の失敗として数えず即伝播する
-    /* 候補URLの試行に進む */
+    if (error.isAbort) throw error;
   }
   addCandidate(`${parsed.origin}/feed/`);
   addCandidate(`${parsed.origin}/feed/index.xml`);
   addCandidate(`${parsed.origin}/feed`);
   addCandidate(`${parsed.origin}${parsed.pathname}?feed=rss2`);
+  addCandidate(`${parsed.origin}/rss.xml`);
+  addCandidate(`${parsed.origin}/rss/index`);
 
   let lastError = null;
   for (const candidate of candidates) {
@@ -1350,27 +1595,37 @@ async function fetchWebFeed(source) {
       error.isAbort = true;
       throw error;
     }
+    const timeoutMs = Math.min(candidate.kind === "alternate" ? 15000 : 5000, remainingMs());
+    if (timeoutMs <= 0) {
+      lastError = new Error("取得がタイムアウトしました");
+      break;
+    }
     try {
-      const response = await fetchAbortable(candidate, { credentials: "omit" }, { timeoutMs: 30000 });
+      const response = await fetchAbortable(
+        candidate.url, { credentials: "omit" }, { timeoutMs });
       if (!response.ok) { lastError = new Error(`HTTP ${response.status}`); continue; }
-      const items = parseWebFeed(await response.text(), source);
+      const items = parseWebFeed(
+        await readResponseTextLimited(response), source, candidate.url);
       if (!items.length) {
-        // 空のフィードは成功としてキャッシュせず、次の候補を試す
         lastError = new Error("フィードが空でした");
         continue;
       }
-      feedUrls[source.url] = candidate;
-      return items;
+      feedUrls[source.url] = candidate.url;
+      return succeed(items);
     } catch (error) {
       if (error.isAbort) throw error;
+      await rememberPermissionOrigin(candidate.url, error);
       lastError = error;
     }
   }
+  if (permissionOrigins.size) {
+    pendingFeedOrigins[source.url] = [...permissionOrigins];
+    throw new Error("フィードの取得に失敗しました（「対象サイトへのアクセスを許可」を押してから再チェックしてください）");
+  }
   throw new Error(`RSSフィードが見つかりませんでした${lastError ? `（${lastError.message}）` : ""}`);
 }
-
 // pending: queue追加と保存が成功するまで既知化を確定しないための受け皿
-async function checkWebSources(webSources, newVideos, errors, cutoff, pending) {
+async function checkWebSources(webSources, newVideos, errors, warnings, cutoff, pending) {
   if (!webSources.length) return;
   const permitted = [];
   for (const source of webSources) {
@@ -1384,16 +1639,32 @@ async function checkWebSources(webSources, newVideos, errors, cutoff, pending) {
       errors.push(`${source.title}: アクセス許可を確認できませんでした（${error.message}）`);
     }
   }
+  const queueByKey = new Map(queue.map(item => [keyOf(item), item]));
   let done = 0;
   await mapLimit(permitted, 3, async source => {
     if (stopRequested) return;
     try {
       const items = await fetchWebFeed(source);
+      const latest = Math.max(...items.map(item => Date.parse(item.published) || 0));
+      if (latest > 0 && latest < Date.now() - 90 * 24 * 60 * 60 * 1000) {
+        const date = new Date(latest);
+        warnings.push(
+          `${source.title}: 最新記事が90日以上前のフィードです（最新記事は${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日）`);
+      }
       const isNewSource = !checkedWebSources.has(source.url) && !pending.checkedWeb.has(source.url);
       for (const item of items) {
         const alreadySeen = seenVideoIds.has(item.video_id) || pending.seen.has(item.video_id);
         pending.seen.add(item.video_id);
-        if (alreadySeen) continue;
+        if (alreadySeen) {
+          const existing = queueByKey.get(item.video_id);
+          const existingThumbnail = String(existing?.thumbnail || "").trim();
+          const existingUsable = /^(?:https?:\/\/|data:image\/)/i.test(existingThumbnail) &&
+            Boolean(normalizeThumbnailUrl(existingThumbnail, existing.url || source.url));
+          if (existing && item.thumbnail && !existingUsable) {
+            pending.thumbnailUpdates.set(item.video_id, item.thumbnail);
+          }
+          continue;
+        }
         if (isNewSource && Date.parse(item.published) < cutoff) continue;
         const { feedCategories, ...rest } = item;
         newVideos.push({
@@ -1475,10 +1746,19 @@ function formatCheckErrorDetail(errors) {
   return `取得失敗の詳細: ${shown}${rest}`;
 }
 
-function renderCheckErrors(errors) {
+function formatCheckWarningDetail(warnings) {
+  const unique = [...new Set(warnings)];
+  if (!unique.length) return "";
+  const shown = unique.slice(0, 3).join("、");
+  const rest = unique.length > 3 ? `、ほか${unique.length - 3}件` : "";
+  return `最新記事が90日以上前のフィード: ${shown}${rest}`;
+}
+
+function renderCheckErrors(errors, warnings = []) {
   const el = $("checkErrors");
   if (!el) return;
-  const detail = formatCheckErrorDetail(errors);
+  const detail = [formatCheckErrorDetail(errors), formatCheckWarningDetail(warnings)]
+    .filter(Boolean).join("\n");
   el.textContent = detail;
   el.hidden = !detail;
 }
@@ -1491,12 +1771,14 @@ async function checkUpdates() {
   $("stopWork").disabled = false;
   $("resumeWork").disabled = false;
   // 既知化はqueue追加と保存が成功してから確定する（失敗時は巻き戻す）
-  const pending = { seen: new Set(), checkedChannels: new Set(), checkedWeb: new Set() };
+  const pending = { seen: new Set(), checkedChannels: new Set(), checkedWeb: new Set(), thumbnailUpdates: new Map() };
   const queueBefore = queue;
   const seenBefore = new Set(seenVideoIds);
   const checkedChannelsBefore = new Set(checkedChannelIds);
   const checkedWebBefore = new Set(checkedWebSources);
   const channelIdsBefore = { ...channelIds };
+  const feedUrlsBefore = { ...feedUrls };
+  const pendingFeedOriginsBefore = structuredClone(pendingFeedOrigins);
   const lastAddedBefore = lastAddedMessage;
   let applied = false;
   try {
@@ -1518,6 +1800,7 @@ async function checkUpdates() {
 
     renderBookmarkStatus(`チャンネルIDを確認中…（${sources.length}件）`);
     const errors = [];
+    const warnings = [];
     const resolved = await mapLimit(sources, 6, async source => {
       if (stopRequested) return null;
       try {
@@ -1575,7 +1858,7 @@ async function checkUpdates() {
       }
     });
 
-    if (!stopRequested) await checkWebSources(webSources, newVideos, errors, cutoff, pending);
+    if (!stopRequested) await checkWebSources(webSources, newVideos, errors, warnings, cutoff, pending);
     // 新規追加分（YouTubeのみ）の動画の長さを取得する。失敗しても空欄のまま進める
     if (!stopRequested) {
       const ytNew = newVideos.filter(v => isYouTubeVideo(v) && !v.lengthSeconds);
@@ -1595,7 +1878,12 @@ async function checkUpdates() {
     // 既存queueとの重複は除いて追加する
     const knownKeys = new Set([...queue, ...processed].map(keyOf));
     const additions = newVideos.filter(v => !knownKeys.has(keyOf(v)));
-    queue = sortQueue([...queue, ...additions]);
+    const queueWithThumbnails = pending.thumbnailUpdates.size
+      ? queue.map(item => pending.thumbnailUpdates.has(keyOf(item))
+          ? { ...item, thumbnail: pending.thumbnailUpdates.get(keyOf(item)) }
+          : item)
+      : queue;
+    queue = sortQueue([...queueWithThumbnails, ...additions]);
     for (const id of pending.seen) seenVideoIds.add(id);
     for (const id of pending.checkedChannels) checkedChannelIds.add(id);
     for (const url of pending.checkedWeb) checkedWebSources.add(url);
@@ -1609,7 +1897,7 @@ async function checkUpdates() {
     statusMessage = summaryText;
     render();
     renderBookmarkStatus(summaryText);
-    renderCheckErrors(errors);
+    renderCheckErrors(errors, warnings);
   } catch (error) {
     console.error(error);
     if (applied) {
@@ -1619,6 +1907,8 @@ async function checkUpdates() {
       checkedChannelIds = checkedChannelsBefore;
       checkedWebSources = checkedWebBefore;
       channelIds = channelIdsBefore;
+      feedUrls = feedUrlsBefore;
+      pendingFeedOrigins = pendingFeedOriginsBefore;
       lastAddedMessage = lastAddedBefore;
     }
     render(`新着チェックに失敗しました: ${error.message}`);
@@ -1814,12 +2104,19 @@ $("checkUpdatesTop").addEventListener("click", checkUpdates);
 $("allowWebAccess").addEventListener("click", async () => {
   if (!acquireBusy("sync")) return;
   try {
-    const origins = [...new Set(
-      bookmarkSources
+    const currentWebUrls = new Set(bookmarkSources
+      .filter(src => src.type === "non_youtube")
+      .map(src => src.url));
+    const origins = [...new Set([
+      ...bookmarkSources
         .filter(src => src.type === "non_youtube")
         .map(src => { try { return `${new URL(src.url).origin}/*`; } catch { return null; } })
-        .filter(Boolean)
-    )];
+        .filter(Boolean),
+      // 前回チェックで別オリジンのフィードが読めなかった分もまとめて許可する
+      ...Object.entries(pendingFeedOrigins)
+        .filter(([sourceUrl]) => currentWebUrls.has(sourceUrl))
+        .flatMap(([, patterns]) => patterns)
+    ])];
     if (!origins.length) {
       renderBookmarkStatus("対象のWebサイトがありません。先にブックマークを同期してください");
       return;
@@ -1830,6 +2127,24 @@ $("allowWebAccess").addEventListener("click", async () => {
     } catch (error) {
       renderBookmarkStatus(`アクセス許可を要求できませんでした: ${error.message}`);
       return;
+    }
+    if (granted) {
+      const pendingBefore = structuredClone(pendingFeedOrigins);
+      prunePendingFeedOrigins();
+      const grantedOrigins = new Set(origins);
+      for (const [sourceUrl, patterns] of Object.entries(pendingFeedOrigins)) {
+        const remaining = patterns.filter(pattern => !grantedOrigins.has(pattern));
+        if (remaining.length) pendingFeedOrigins[sourceUrl] = remaining;
+        else delete pendingFeedOrigins[sourceUrl];
+      }
+      try {
+        await savePartial({ pendingFeedOrigins });
+      } catch (error) {
+        pendingFeedOrigins = pendingBefore;
+        renderBookmarkStatus(
+          `アクセス許可は完了しましたが、記録を保存できませんでした: ${error.message}`);
+        return;
+      }
     }
     renderBookmarkStatus(granted
       ? `アクセス許可しました（${origins.length}サイト）`
@@ -1845,71 +2160,140 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (changes.bookmarkSources) {
     bookmarkSources = asArray(changes.bookmarkSources.newValue)
       .filter(src => src && typeof src === "object" && typeof src.url === "string");
+    if (loaded) prunePendingFeedOrigins(bookmarkSources);
   }
   if (changes.bookmarkSync) {
     const value = changes.bookmarkSync.newValue;
     bookmarkSync = (value && typeof value === "object" && !Array.isArray(value)) ? value : null;
     renderBookmarkStatus();
   }
-  if (changes.lastAddedMessage && loaded && !busyTask) {
+  if (!loaded) return;
+
+  // 記録系の単独・設定系だけの変更は、未確認全体を正規化・再ソートしない。
+  // メモリだけ同期し、古いタブの全保存で新しい値を上書きしないようにする。
+  if (changes.feedUrls) feedUrls = normalizeStringMap(changes.feedUrls.newValue);
+  if (changes.pendingFeedOrigins) {
+    pendingFeedOrigins = normalizePendingFeedOrigins(changes.pendingFeedOrigins.newValue);
+    prunePendingFeedOrigins();
+  }
+  if (changes.channelIds) channelIds = normalizeStringMap(changes.channelIds.newValue);
+  if (changes.backfillState) {
+    backfillState = {};
+    for (const [key, value] of Object.entries(asObject(changes.backfillState.newValue))) {
+      if (value && typeof value === "object" && !Array.isArray(value)) backfillState[key] = value;
+    }
+  }
+  if (changes.checkedChannelIds) {
+    checkedChannelIds = new Set(asStringArray(changes.checkedChannelIds.newValue));
+  }
+  if (changes.checkedWebSources) {
+    checkedWebSources = new Set(asStringArray(changes.checkedWebSources.newValue));
+  }
+  if (changes.seenVideoIds && !busyTask) {
+    seenVideoIds = new Set(asStringArray(changes.seenVideoIds.newValue));
+  }
+
+  if (changes.lastAddedMessage && !busyTask) {
     const nextAdded = normalizeLastAddedMessage(changes.lastAddedMessage.newValue);
     if (nextAdded !== lastAddedMessage) {
       lastAddedMessage = nextAdded;
-      statusMessage = lastAddedMessage; // 別タブの新着チェック結果を古い状態文で隠さない
+      statusMessage = lastAddedMessage;
       render();
     }
   }
-  if (loaded && !busyTask) {
-    const recordKeys = ["queue", "processed", "lastBatch", "seenVideoIds",
-      "checkedChannelIds", "checkedWebSources", "registeredChannels",
-      "includeShorts", "groupTabs", "batchSize", "uiHidden", "updateSelection"];
-    if (recordKeys.some(key => changes[key])) {
-      const raw = {};
-      for (const key of recordKeys) {
-        if (changes[key]) raw[key] = changes[key].newValue;
-      }
-      // 変わっていない項目は今の値で補い、確認済み優先などの正規化を通す
-      const next = normalizeStateObject({
-        queue, processed, lastBatch,
-        seenVideoIds: [...seenVideoIds],
-        checkedChannelIds: [...checkedChannelIds],
-        checkedWebSources: [...checkedWebSources],
-        registeredChannels, includeShorts,
-        groupTabs: $("groupTabs").checked, batchSize, uiHidden,
-        updateSelection: Object.fromEntries(selectionState),
-        ...raw
-      });
-      const changed =
-        JSON.stringify(next.queue) !== JSON.stringify(queue) ||
-        JSON.stringify(next.processed) !== JSON.stringify(processed) ||
-        JSON.stringify(next.registeredChannels) !== JSON.stringify(registeredChannels) ||
-        next.includeShorts !== includeShorts || next.batchSize !== batchSize ||
-        next.uiHidden !== uiHidden;
-      queue = next.queue;
-      processed = next.processed;
-      lastBatch = next.lastBatch;
-      seenVideoIds = new Set(next.seenVideoIds);
-      checkedChannelIds = new Set(next.checkedChannelIds);
-      checkedWebSources = new Set(next.checkedWebSources);
-      registeredChannels = next.registeredChannels;
-      includeShorts = next.includeShorts;
+  if (busyTask) return;
+
+  const lightKeys = ["feedUrls", "pendingFeedOrigins", "channelIds", "backfillState",
+    "checkedChannelIds", "checkedWebSources", "seenVideoIds",
+    "targetFolderId", "targetFolderName", "targetFolderIds", "knownFolderIds",
+    "bookmarkSources", "bookmarkSync", "lastAddedMessage"];
+  const settingKeys = ["groupTabs", "includeShorts", "uiHidden", "batchSize",
+    "batchSizeMigratedTo10"];
+  const changedKeys = Object.keys(changes);
+  const onlyLightOrSettings = changedKeys.every(key =>
+    lightKeys.includes(key) || settingKeys.includes(key) || key === "updateSelection");
+  if (onlyLightOrSettings) {
+    let needsRender = false;
+    if (changes.groupTabs) $("groupTabs").checked = Boolean(changes.groupTabs.newValue);
+    if (changes.includeShorts) {
+      includeShorts = Boolean(changes.includeShorts.newValue);
       $("includeShorts").checked = includeShorts;
-      $("groupTabs").checked = next.groupTabs;
-      batchSize = next.batchSize;
-      uiHidden = next.uiHidden;
-      applyUiVisibility();
-      selectionState.clear();
-      for (const [key, value] of Object.entries(next.updateSelection)) {
-        selectionState.set(key, value);
-      }
-      if (changed) {
-        render();
-        renderBookmarkStatus();
-      }
     }
+    if (changes.uiHidden) {
+      uiHidden = Boolean(changes.uiHidden.newValue);
+      applyUiVisibility();
+    }
+    if (changes.batchSize) {
+      const nextBatchSize = Number(changes.batchSize.newValue) === 20 ? 30
+        : [10, 30, 50].includes(Number(changes.batchSize.newValue))
+          ? Number(changes.batchSize.newValue) : 10;
+      if (nextBatchSize !== batchSize) { batchSize = nextBatchSize; needsRender = true; }
+    }
+    if (changes.batchSizeMigratedTo10) {
+      batchSizeMigratedTo10 = Boolean(changes.batchSizeMigratedTo10.newValue);
+    }
+    if (changes.updateSelection) {
+      const queueKeys = new Set(queue.map(keyOf));
+      selectionState.clear();
+      for (const [key, value] of Object.entries(asObject(changes.updateSelection.newValue))) {
+        if (queueKeys.has(key)) selectionState.set(key, Boolean(value));
+      }
+      for (const box of document.querySelectorAll("#list input[type=checkbox][data-key]")) {
+        box.checked = selectionState.get(box.dataset.key) !== false;
+      }
+      refreshExecuteButton();
+    }
+    if (needsRender) render();
+    return;
+  }
+
+  const recordKeys = ["queue", "processed", "lastBatch", "seenVideoIds",
+    "checkedChannelIds", "checkedWebSources", "registeredChannels",
+    "includeShorts", "groupTabs", "batchSize", "uiHidden", "updateSelection"];
+  const changedRecordKeys = recordKeys.filter(key => changes[key]);
+  if (!changedRecordKeys.length) return;
+  const raw = {};
+  for (const key of recordKeys) {
+    if (changes[key]) raw[key] = changes[key].newValue;
+  }
+  const next = normalizeStateObject({
+    queue, processed, lastBatch,
+    seenVideoIds: [...seenVideoIds],
+    checkedChannelIds: [...checkedChannelIds],
+    checkedWebSources: [...checkedWebSources],
+    registeredChannels, includeShorts,
+    groupTabs: $("groupTabs").checked, batchSize, uiHidden,
+    updateSelection: Object.fromEntries(selectionState),
+    ...raw
+  });
+  const changed =
+    JSON.stringify(next.queue) !== JSON.stringify(queue) ||
+    JSON.stringify(next.processed) !== JSON.stringify(processed) ||
+    JSON.stringify(next.registeredChannels) !== JSON.stringify(registeredChannels) ||
+    next.includeShorts !== includeShorts || next.batchSize !== batchSize ||
+    next.uiHidden !== uiHidden;
+  queue = next.queue;
+  processed = next.processed;
+  lastBatch = next.lastBatch;
+  seenVideoIds = new Set(next.seenVideoIds);
+  checkedChannelIds = new Set(next.checkedChannelIds);
+  checkedWebSources = new Set(next.checkedWebSources);
+  registeredChannels = next.registeredChannels;
+  includeShorts = next.includeShorts;
+  $("includeShorts").checked = includeShorts;
+  $("groupTabs").checked = next.groupTabs;
+  batchSize = next.batchSize;
+  uiHidden = next.uiHidden;
+  applyUiVisibility();
+  selectionState.clear();
+  for (const [key, value] of Object.entries(next.updateSelection)) {
+    selectionState.set(key, value);
+  }
+  if (changed) {
+    render();
+    renderBookmarkStatus();
   }
 });
-
 // ---------- 過去の動画を追加（さかのぼり取得） ----------
 // RSSは最新15件までしか返らないため、チャンネルの動画一覧を
 // InnerTube browse の継続トークンでページ送りして読む（1回約30件）。

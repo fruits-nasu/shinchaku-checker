@@ -128,6 +128,10 @@
     "フィードの形式ではありません": "Not a feed format",
     "作業を停止しました": "Stopped",
     "フィードが空でした": "The feed was empty",
+    "フィードの取得に失敗しました（「対象サイトへのアクセスを許可」を押してから再チェックしてください）":
+      "failed to fetch the feed (press “Allow site access”, then check again)",
+    "最新記事が90日以上前のフィード": "Feeds whose latest article is over 90 days old",
+    "応答が大きすぎます": "The response was too large",
     "動画一覧を取得できませんでした": "Could not fetch the video list",
     "作業を停止しています…": "Stopping…",
     "条件が変わったため、取得結果を破棄しました。もう一度「取得して件数を確認」を押してください":
@@ -170,6 +174,11 @@
     [/^見つからなかった対象フォルダが(\d+)件あります（その分は復元されません）$/,
       m => `${plural(m[1], "bookmark folder was", "bookmark folders were")} not found (${Number(m[1]) === 1 ? "it" : "those"} will not be restored)`],
     [/^設定を保存できませんでした: (.+)$/, "Could not save settings: $1"],
+    [/^選択状態を保存できませんでした: (.+)$/, "Could not save the selection: $1"],
+    [/^アクセス許可は完了しましたが、記録を保存できませんでした: (.+)$/,
+      "Access was allowed, but the records could not be saved: $1"],
+    [/^(.+): 最新記事が90日以上前のフィードです（最新記事は(\d+)年(\d+)月(\d+)日）$/,
+      "$1: the feed’s latest article is over 90 days old (latest article: $2-$3-$4)"],
     [/^登録チャンネルを取り込みました: (\d+)件（新規(\d+)件・除外(\d+)件）。次回の新着チェックから対象になります$/,
       "Imported monitored channels: $1 (new $2, removed $3). They will be included from the next check"],
     [/^登録チャンネル(\d+)件の巡回を解除しますか？\n次回の新着チェックから対象外になります。すでにある未確認は残ります。$/,
@@ -224,6 +233,11 @@
     [/^YouTube確認 (.+)$/, "YouTube check $1"],
   ];
 
+  const FRAGMENT_PATTERNS = [
+    [/フィードの最新記事は(\d+)年(\d+)月(\d+)日です/g,
+      (m, y, mo, d) => `latest article is ${y}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`],
+  ];
+
   function translateText(text) {
     if (lang !== "en" || !text) return text;
     const trimmed = text.trim();
@@ -238,6 +252,7 @@
     if (!out) {
       // 文中に混ざる既知の断片だけ置換する（利用者データは対象外の場所でのみ使う）
       out = trimmed;
+      for (const [re, rep] of FRAGMENT_PATTERNS) out = out.replace(re, rep);
       for (const [ja, en] of Object.entries(DICT)) {
         if (ja.length >= 4 && out.includes(ja)) out = out.split(ja).join(en);
       }
