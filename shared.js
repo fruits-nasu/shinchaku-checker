@@ -8,7 +8,7 @@
 // 旧方式（targetFolderId 1件）からの移行時は、そのフォルダと配下を
 // すべて対象として引き継ぐ。IDで見つからない場合は、最後に知っている
 // 名前で探し直す。対象フォルダが未選択の初回は、利用者が選ぶまで対象なし。
-// フル画面ページ（app.js）とバックグラウンド（background.js）の両方から使う。
+// フルタブ表示のページ（app.js）とバックグラウンド（background.js）の両方から使う。
 globalThis.BookmarkSync = (() => {
 
   function classify(url) {
@@ -228,6 +228,17 @@ globalThis.BookmarkSync = (() => {
     syncChain = result.catch(() => {});
     return result;
   }
+  // 画面側の保存（app.js）と同じロック。同期が古いqueueを書き戻したり、
+  // 画面の保存と対象フォルダ設定が競合したりしないよう直列化する。
+  let storageChain = Promise.resolve();
+  function withStorageWriteLock(fn) {
+    if (globalThis.navigator?.locks?.request) {
+      return navigator.locks.request("shinchaku-checker-storage-write", fn);
+    }
+    const result = storageChain.then(fn, fn);
+    storageChain = result.catch(() => {});
+    return result;
+  }
 
   async function syncBookmarksInner(reason = "manual") {
     const stored = await chrome.storage.local.get([
@@ -281,17 +292,19 @@ globalThis.BookmarkSync = (() => {
       toSave.targetFolderId = "";
       toSave.targetFolderName = "";
     }
+    // queueは書き込み直前に読み直す（同期の途中で画面側が保存した分を巻き戻さない）
+    const fresh = await chrome.storage.local.get(["queue", "channelIds"]);
     const remapped = remapQueueCategories(
-      Array.isArray(stored.queue) ? stored.queue : [],
+      Array.isArray(fresh.queue) ? fresh.queue : [],
       sources,
-      asPlainObject(stored.channelIds));
+      asPlainObject(fresh.channelIds));
     if (remapped.changed) toSave.queue = remapped.queue;
     await chrome.storage.local.set(toSave);
     return { sources, summary };
   }
 
   function syncBookmarks(reason = "manual") {
-    return withSyncLock(() => syncBookmarksInner(reason));
+    return withSyncLock(() => withStorageWriteLock(() => syncBookmarksInner(reason)));
   }
 
   // ダイアログ表示用に、フォルダ木と現在の対象集合を返す
@@ -310,7 +323,7 @@ globalThis.BookmarkSync = (() => {
 
   function setTargetFolders(folderIds) {
     // 設定の書き込みと同期の間へ別同期が割り込まないよう、まとめて直列化する
-    return withSyncLock(async () => {
+    return withSyncLock(() => withStorageWriteLock(async () => {
       const tree = await chrome.bookmarks.getTree();
       const flat = flattenFolders(folderTreeFromTree(tree));
       await chrome.storage.local.set({
@@ -318,7 +331,7 @@ globalThis.BookmarkSync = (() => {
         knownFolderIds: flat.map(f => f.id)
       });
       return syncBookmarksInner("target-folders-changed");
-    });
+    }));
   }
 
 
@@ -326,6 +339,7 @@ globalThis.BookmarkSync = (() => {
     subtreeIds,
     syncBookmarks,
     getFolderSelection,
-    setTargetFolders
+    setTargetFolders,
+    withStorageWriteLock
   };
 })();

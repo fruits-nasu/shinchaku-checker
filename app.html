@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>新着チェッカー</title>
+<script src="theme-init.js"></script>
 <style>
   :root{
     color-scheme:light;
@@ -23,7 +24,7 @@
     --shadow-lg:0 2px 6px rgba(16,16,20,.06),0 24px 56px -16px rgba(16,16,20,.28);
     --radius:18px;
   }
-  body.dark{
+  :root.dark, body.dark{
     color-scheme:dark;
     --bg:#0b0b0d; --bg-top:#121216;
     --surface:#1b1b1f;
@@ -110,6 +111,8 @@
   #channelFilter{flex:0 1 280px;min-width:150px;font:inherit;font-size:14px;padding:8px 10px;border:1px solid var(--border);border-radius:10px;background:var(--surface-2);color:var(--text)}
   #queueSearch:focus,#channelFilter:focus{outline:none;border-color:var(--accent);background:var(--surface)}
   #clearFilter{padding:8px 13px;border-radius:10px}
+  #toggleHeld{padding:8px 13px;border-radius:10px;white-space:nowrap}
+  #toggleHeld.active{background:var(--primary-bg);color:var(--primary-text);border-color:transparent;font-weight:600}
   @media (max-width:760px){#filterRow{flex-wrap:wrap}#queueSearch{flex-basis:100%}#channelFilter{flex:1 1 180px}}
   .title-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
   h1{font-size:23px;line-height:1.25;font-weight:700;letter-spacing:-.02em;margin:0}
@@ -196,7 +199,7 @@
   dialog.dialog-box[open]{display:flex;flex-direction:column;animation:dialog-in .22s cubic-bezier(.22,1,.36,1)}
   @keyframes dialog-in{from{opacity:0;transform:translateY(10px) scale(.985)}to{opacity:1;transform:none}}
   dialog.dialog-box>*{flex:none}
-  dialog.dialog-box>#folderTree,dialog.dialog-box>#backfillTree{flex:1 1 auto;min-height:0}
+  dialog.dialog-box>#folderTree,dialog.dialog-box>#backfillTree,dialog.dialog-box>#feedUrlList,dialog.dialog-box>#permissionList{flex:1 1 auto;min-height:0}
   dialog.dialog-box::backdrop{background:rgba(8,8,10,.44);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
   dialog.dialog-box h2{font-size:19px;font-weight:700;letter-spacing:-.01em;margin:0 0 4px}
   dialog.dialog-box.dialog-small{height:auto;max-height:92vh;max-height:92dvh}
@@ -272,18 +275,50 @@
   /* 左パネルはCSV行が増えた分、下部そろえを4番目の要素（説明文）に移す */
   .panel-folder>:nth-child(3){margin-top:9px;padding-top:0}
   .panel-folder>:nth-child(4){margin-top:auto;padding-top:9px}
-  /* Shorts設定はボタン行のすぐ下（上寄り）、ステータス文は下寄せのまま */
-  .panel-check>label.check-label:nth-child(3){margin-top:6px;padding-top:0}
-  .panel-check>:nth-child(4){margin-top:auto;padding-top:9px}
+  /* フィードURL指定はボタン行とShorts設定の間。ステータス文は下寄せのまま */
+  .panel-check>.feed-url-row:nth-child(3){margin-top:7px;padding-top:0}
+  .panel-check>label.check-label:nth-child(4){margin-top:6px;padding-top:0}
+  .panel-check>:nth-child(5){margin-top:auto;padding-top:9px}
+  .feed-url-row button{padding:6px 12px;font-size:13px;border-radius:10px}
+  dialog.dialog-box.feed-url-dialog{width:min(760px,94vw)}
+  #feedUrlList{overflow:auto;border:1px solid var(--border);border-radius:16px;padding:8px;background:var(--surface-2);margin-top:10px}
+  .feed-url-item{display:grid;grid-template-columns:minmax(190px,.85fr) minmax(240px,1.15fr);gap:8px 14px;align-items:center;padding:10px;border-radius:12px}
+  .feed-url-item+.feed-url-item{border-top:1px solid var(--border)}
+  .feed-site-name{font-weight:600;font-size:14px;overflow-wrap:anywhere}
+  .feed-site-meta{color:var(--muted);font-size:12.5px;line-height:1.45;overflow-wrap:anywhere}
+  .feed-url-input{width:100%;font:inherit;font-size:13.5px;padding:8px 11px;border:1px solid var(--border);border-radius:10px;background:var(--surface);color:var(--text)}
+  .feed-url-input[aria-invalid="true"]{border-color:var(--danger);box-shadow:0 0 0 2px var(--danger-bg)}
+  #feedUrlDialogError{margin-top:8px;color:var(--danger);font-size:13.5px;line-height:1.55;white-space:pre-line}
+  #feedUrlDialogError:empty{display:none}
+  .feed-url-empty{padding:28px 16px;text-align:center;color:var(--muted);line-height:1.6}
+  #permissionList{overflow:auto;border:1px solid var(--border);border-radius:16px;padding:8px;background:var(--surface-2);margin-top:10px}
+  .permission-item{padding:10px;border-radius:12px}
+  .permission-item+.permission-item{border-top:1px solid var(--border)}
+  .permission-site-name{font-weight:600;font-size:14px;overflow-wrap:anywhere}
+  .permission-origin{color:var(--muted);font-size:12.5px;line-height:1.45;overflow-wrap:anywhere}
+  #permissionDialogError{margin-top:8px;color:var(--danger);font-size:13.5px;line-height:1.55;white-space:pre-line}
+  #permissionDialogError:empty{display:none}
+  @media (max-width:640px){.feed-url-item{grid-template-columns:1fr}}
+  .panel-record>:nth-child(3){margin-top:9px;padding-top:0}
+  .panel-record>:nth-child(4){margin-top:auto;padding-top:9px}
+  .panel .hold-duration-row{display:flex;align-items:center;gap:8px;padding-left:13px;font-size:13.5px}
+  .hold-duration-row select{font:inherit;font-size:13.5px;padding:6px 9px;border:1px solid var(--border);border-radius:10px;background:var(--surface-2);color:var(--text)}
   .panel-count{margin-left:auto;font-size:12px;font-weight:600;color:var(--muted);white-space:nowrap}
   .panel .subs-row button{padding:7px 10px}
   .published-date .date{min-width:10ch;text-align:right;margin-left:auto}
   .duration-badge{position:absolute;right:5px;bottom:5px;z-index:2;font-size:11px;font-weight:600;line-height:1.3;color:#fff;background:rgba(0,0,0,.75);border-radius:4px;padding:2px 5px;font-variant-numeric:tabular-nums;pointer-events:none}
   .title-wrap{position:relative;margin:5px 0 2px}
   .title-wrap .title{margin:0}
-  .title-wrap.has-list .title{padding-right:48px}
-  .title-wrap .source-link{position:absolute;right:0;bottom:1px;padding:3px 9px;line-height:1.2;color:var(--muted);background:var(--surface-2);border:1px solid var(--border);backdrop-filter:none}
-  .title-wrap .source-link:hover{background:var(--surface-3);color:var(--text)}
+  .title-wrap .title{padding-right:54px}
+  .title-wrap.has-list .title{padding-right:102px}
+  .card-actions{position:absolute;right:0;bottom:1px;display:flex;gap:4px;align-items:center}
+  .title-wrap .source-link,.title-wrap .hold-button{position:static;padding:3px 9px;line-height:1.2;font-size:11px;font-weight:600;color:var(--muted);background:var(--surface-2);border:1px solid var(--border);border-radius:999px;backdrop-filter:none;white-space:nowrap}
+  .title-wrap .hold-button{cursor:pointer}
+  .title-wrap .source-link:hover,.title-wrap .hold-button:hover{background:var(--surface-3);color:var(--text)}
+  .title-wrap .hold-button:disabled{opacity:.38;cursor:not-allowed}
+  .held-until{margin-top:3px;font-size:12px;font-weight:600;color:var(--muted)}
+  body.lang-en .title-wrap .title{padding-right:64px}
+  body.lang-en .title-wrap.has-list .title{padding-right:118px}
   .seg{display:flex;gap:2px;background:var(--seg-bg);border:1px solid var(--border);border-radius:13px;padding:3px}
   .seg button{border:0;border-radius:10px;padding:7px 13px;background:transparent;color:var(--muted);font-size:15px;font-variant-numeric:tabular-nums;display:inline-flex;align-items:center;gap:7px}
   .seg button:hover{color:var(--text);background:transparent}
@@ -372,6 +407,9 @@
         <button id="openBackfillDialog" disabled>過去の動画を追加</button>
         <button id="allowWebAccess" disabled>対象サイトへのアクセスを許可</button>
       </div>
+      <div class="row feed-url-row">
+        <button id="openFeedUrlDialog" disabled>フィードURLを指定</button>
+      </div>
       <label class="check-label note"><input id="includeShorts" type="checkbox"> Shortsも含める</label>
       <span id="bookmarkStatus" class="muted note">ブックマーク未同期</span>
       <span id="checkErrors" class="muted note" hidden></span>
@@ -384,13 +422,23 @@
         <input id="restoreFile" type="file" accept=".json,application/json" hidden>
         <button id="undo" disabled>直前のバッチを戻す</button>
       </div>
+      <label class="hold-duration-row note">保留期間
+        <select id="holdDuration" disabled>
+          <option value="next-check">次の新着チェックまで</option>
+          <option value="24h" selected>24時間</option>
+          <option value="3d">3日</option>
+          <option value="7d">1週間</option>
+          <option value="indefinite">無期限</option>
+        </select>
+      </label>
       <label class="check-label note"><input id="groupTabs" type="checkbox" checked> 開いたタブをグループ化する</label>
     </section>
   </div>
 </div></header>
 <div class="wrap"><div id="filterRow" aria-label="未確認の検索・絞り込み">
-  <input id="queueSearch" type="search" placeholder="タイトル・チャンネル名で検索" aria-label="タイトル・チャンネル名で検索" disabled>
+  <input id="queueSearch" type="search" placeholder="タイトル・チャンネル名・サイト名で検索" aria-label="タイトル・チャンネル名・サイト名で検索" disabled>
   <select id="channelFilter" aria-label="チャンネルで絞り込む" disabled><option value="">全ての対象</option></select>
+  <button id="toggleHeld" type="button" aria-pressed="false" disabled>保留中 0件</button>
   <button id="clearFilter" disabled>クリア</button>
 </div></div>
 <main id="list"></main>
@@ -414,6 +462,26 @@
   <div class="dialog-actions">
     <button id="folderDialogCancel">キャンセル</button>
     <button id="folderDialogOk" class="primary">決定</button>
+  </div>
+</dialog>
+<dialog id="feedUrlDialog" class="dialog-box feed-url-dialog">
+  <h2>フィードURLを指定</h2>
+  <div class="muted">自動発見できないWebサイトだけ、RSS/AtomフィードのURLを直接指定できます。入力したURLが自動発見より優先され、空欄にすると指定が解除されます。別ドメインのフィードは、保存後に「対象サイトへのアクセスを許可」で許可してください。</div>
+  <div id="feedUrlList"></div>
+  <div id="feedUrlDialogError" role="alert"></div>
+  <div class="dialog-actions">
+    <button id="feedUrlCancel">キャンセル</button>
+    <button id="feedUrlSave" class="primary">保存</button>
+  </div>
+</dialog>
+<dialog id="permissionDialog" class="dialog-box dialog-small">
+  <h2>アクセス許可が必要です</h2>
+  <div class="muted">次のサイトは、アクセス許可がないため取得できませんでした。「許可する」を押すとChromeの確認が出ます。許可すると新着チェックをもう一度実行します。</div>
+  <div id="permissionList"></div>
+  <div id="permissionDialogError" role="alert"></div>
+  <div class="dialog-actions">
+    <button id="permissionLater">後で</button>
+    <button id="permissionAllow" class="primary">許可する</button>
   </div>
 </dialog>
 <dialog id="backfillDialog" class="dialog-box">

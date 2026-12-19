@@ -3,7 +3,7 @@
 importScripts("shared.js");
 
 // ツールバーのアイコンをクリックしたら、新着チェッカーを
-// フル画面タブで開く。すでに開いていればそのタブへ移動する。
+// 新しいタブでフル画面表示する。すでに開いていればそのタブへ移動する。
 chrome.action.onClicked.addListener(async () => {
   const urls = [chrome.runtime.getURL("app.html")];
   const tabs = await chrome.tabs.query({ url: urls });
@@ -28,11 +28,13 @@ function scheduleBookmarkSync(reason) {
       console.error("bookmark sync failed", error);
       // 開いている画面のブックマーク状態表示に失敗を出す
       try {
-        const { bookmarkSync } = await chrome.storage.local.get(["bookmarkSync"]);
-        const prev = (bookmarkSync && typeof bookmarkSync === "object" && !Array.isArray(bookmarkSync))
-          ? bookmarkSync : {};
-        await chrome.storage.local.set({
-          bookmarkSync: { ...prev, syncError: String(error?.message || error) }
+        await BookmarkSync.withStorageWriteLock(async () => {
+          const { bookmarkSync } = await chrome.storage.local.get(["bookmarkSync"]);
+          const prev = (bookmarkSync && typeof bookmarkSync === "object" && !Array.isArray(bookmarkSync))
+            ? bookmarkSync : {};
+          await chrome.storage.local.set({
+            bookmarkSync: { ...prev, syncError: String(error?.message || error) }
+          });
         });
       } catch { /* 表示できなくても同期自体の失敗として扱う */ }
     });
