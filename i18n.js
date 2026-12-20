@@ -5,15 +5,45 @@
 (() => {
   const KEY = "uiLanguage";
   let lang = "ja";
+  // 作業中（app.jsからsetBusyStateで通知）は言語切替を遅延する。
+  // 日本語へ戻す再読み込みが作業途中で走り、未保存の記録を失わないようにする。
+  let busy = false;
+  let pendingLang = null;
+  let pendingTimer = null;
+  function applyLanguage(next) {
+    lang = next === "en" ? "en" : "ja";
+    translateCache.clear();
+    if (lang === "ja") { location.reload(); return; }
+    apply();
+  }
+  function requestLanguage(next) {
+    const target = next === "en" ? "en" : "ja";
+    if (target === lang) { pendingLang = null; return; }
+    if (busy) { pendingLang = target; return; }
+    applyLanguage(target);
+  }
+  function setBusyState(nextBusy) {
+    busy = Boolean(nextBusy);
+    const btn = document.getElementById("toggleLanguage");
+    if (btn) btn.disabled = busy;
+    if (busy || !pendingLang || pendingTimer) return;
+    // 作業完了直後の後処理（保存・ダイアログ表示等）を邪げないよう一拍置く
+    pendingTimer = setTimeout(() => {
+      pendingTimer = null;
+      if (busy || !pendingLang) return;
+      const target = pendingLang;
+      pendingLang = null;
+      if (target !== lang) applyLanguage(target);
+    }, 0);
+  }
   try { lang = localStorage.getItem(KEY) === "en" ? "en" : "ja"; } catch {}
   // chrome.storage側にも保存し、記録形式は変えない（言語キー追加のみ）
   try {
     chrome?.storage?.local?.get?.(KEY, v => {
       const saved = v && v[KEY];
       if ((saved === "en" || saved === "ja") && saved !== lang) {
-        lang = saved;
-        try { localStorage.setItem(KEY, lang); } catch {}
-        apply();
+        try { localStorage.setItem(KEY, saved); } catch {}
+        requestLanguage(saved);
       }
     });
   } catch {}
@@ -97,6 +127,24 @@
     "チャンネルで絞り込む": "Filter by channel",
     "全ての対象": "All sources",
     "クリア": "Clear",
+    "種別で絞り込む": "Filter by type",
+    "Web記事": "Web articles",
+    "YouTube動画とWeb記事の両方を表示": "Show both YouTube videos and web articles",
+    "YouTube動画だけを表示": "Show YouTube videos only",
+    "Web記事だけを表示": "Show web articles only",
+    "表示密度": "Display density",
+    "表示密度（Dキーで切り替え）": "Display density (press D to switch)",
+    "標準": "Standard",
+    "コンパクト": "Compact",
+    "リスト": "List",
+    "標準表示": "Standard view",
+    "コンパクト表示": "Compact view",
+    "リスト表示": "List view",
+    "保留中のYouTube動画はありません": "No held YouTube videos",
+    "保留中のWeb記事はありません": "No held web articles",
+    "未確認のYouTube動画はありません": "No unreviewed YouTube videos",
+    "未確認のWeb記事はありません": "No unreviewed web articles",
+    "「クリア」で種別の絞り込みを解除できます。": "Use “Clear” to remove the type filter.",
     "「記録を書き出す」で保存したファイルから、未確認・確認済み・既知記録・対象フォルダ設定を復元します。":
       "Restore unreviewed items, reviewed items, known records, and bookmark-folder settings from an exported file.",
     "今の記録と統合する（確認済みを優先し、どちらかにある記録は残します）":
@@ -584,6 +632,7 @@
   }
 
   function setLanguage(next) {
+    if (busy) return; // ボタン無効化に加えた二重の守り（保存もしない）
     lang = next === "en" ? "en" : "ja";
     try { localStorage.setItem(KEY, lang); } catch {}
     try { chrome?.storage?.local?.set?.({ [KEY]: lang }); } catch {}
@@ -596,6 +645,7 @@
     locale: () => (lang === "en" ? "en-US" : "ja-JP"),
     t: translateText,
     setLanguage,
+    setBusyState,
     apply,
     formatCardDate(iso) {
       const s = String(iso || "").slice(0, 10);
@@ -610,11 +660,7 @@
   window.addEventListener("storage", event => {
     if (event.key !== KEY) return;
     const next = event.newValue === "en" ? "en" : "ja";
-    if (next === lang) return;
-    lang = next;
-    translateCache.clear();
-    if (lang === "ja") { location.reload(); return; }
-    apply();
+    requestLanguage(next); // 作業中は遅延し、作業完了後に反映する
   });
 
   document.addEventListener("DOMContentLoaded", () => {

@@ -1,4 +1,4 @@
-# New Content Checker v0.9.9
+# New Content Checker v0.10.0
 
 A Chrome extension that lets you review new videos and articles from YouTube channels and websites in your bookmark folders, and open the ones you choose in tabs. You can also choose to include YouTube Shorts.
 
@@ -33,7 +33,7 @@ Download the latest ZIP from **Releases**. On a PC, it is in the middle of the r
 - Unreviewed items are shown as cards. Items from the same channel are grouped together, newest first. All items are checked by default.
 - Keep the items you want to open checked and click “Open checked items and mark these N items as reviewed” in the top bar. Only checked items open in background tabs, and everything shown is marked as reviewed. Tabs open oldest first within each channel.
 - Choose 10, 30, or 50 items per batch in the top bar.
-- Search by title, channel, or site name (the search box reads “Search by title, channel, or site name”), or filter by source (“All sources” by default), using the search row above the cards. While a filter is applied, only the items shown can be marked as reviewed; hidden items stay unreviewed. Use “Clear” to remove the filter.
+- Search by title, channel, or site name (the search box reads “Search by title, channel, or site name”), or filter by source (“All sources” by default), using the search row above the cards. The “All”, “YouTube”, and “Web articles” buttons to the right of the search box filter by type. While a filter is applied, only the items shown can be marked as reviewed; hidden items stay unreviewed. Use “Clear” to remove the search, source, and type filters (the held view stays as it is).
 - Use “Select all” and “Deselect all” to check or uncheck all shown items.
 - Click a card’s title to open just that video or article in a new tab. Clicking the title alone does not mark it as reviewed.
 - Click “List” at the right end of a card’s title row to open that channel’s video list (or a website’s article list) in a new tab.
@@ -41,6 +41,7 @@ Download the latest ZIP from **Releases**. On a PC, it is in the middle of the r
 - Hide the controls and filter row with the “Hide UI” button in the top bar or the `H` key. The button then reads “Show UI”; click it or press `H` again to bring them back. While hidden, the language, theme, and “Skip and continue” / “Stop” buttons are not shown.
 - Switch the interface language between Japanese and English with the language button on the right side of the title row. It reads “English” in the Japanese interface and “日本語” in the English interface, and the choice is saved. This is independent of the extension name, description, and icon tooltip, which follow Chrome’s display language and do not change with the language button.
 - Move between cards with the arrow keys, and press the space key to check or uncheck them.
+- Choose “Standard”, “Compact”, or “List” at the right end of the filter row. Compact makes the cards smaller so more fit at once, and List shows wide rows with the thumbnail on the left. The choice is saved, and the `D` key cycles through the three views.
 - YouTube videos added by a check or by “Add older videos” show their length (for example, 12:34) at the bottom right of the thumbnail. Videos whose length could not be retrieved don’t show it.
 
 ## Other buttons
@@ -61,7 +62,7 @@ Bookmark folders are tracked by ID, so they stay synced even if you rename or mo
 
 ## Records and updates
 
-- Records such as unreviewed and reviewed items are normally stored only in your Chrome. Use “Export records” in the “Records & display” panel to save them to a file and “Restore records” to load them back. The export includes unreviewed and reviewed items, known records, bookmark-folder settings, your monitored channel list, manually specified feed URLs, and settings such as batch size, YouTube Shorts, tab grouping, and hold period. It does not include the interface language, theme, site access permissions, or the bookmarks themselves. To move to another PC, prepare the bookmarks there, allow site access again, and restore the exported file. When restoring, choose “Merge with current records (reviewed items take priority; records on either side are kept)” or “Replace with the file’s records (current records will be deleted)”.
+- Records such as unreviewed and reviewed items are normally stored only in your Chrome. Use “Export records” in the “Records & display” panel to save them to a file and “Restore records” to load them back. The export includes unreviewed and reviewed items, known records, bookmark-folder settings, your monitored channel list, manually specified feed URLs, and settings such as batch size, YouTube Shorts, tab grouping, hold period, and display density. It does not include the interface language, theme, site access permissions, or the bookmarks themselves. To move to another PC, prepare the bookmarks there, allow site access again, and restore the exported file. When restoring, choose “Merge with current records (reviewed items take priority; records on either side are kept)” or “Replace with the file’s records (current records will be deleted)”.
 - When you receive a new version, overwrite the loaded folder with the contents of the new ZIP, then click the reload icon (↻) in `chrome://extensions`.
 - Deleting the extension deletes its records. Records also don’t carry over if you load it from a different folder, so always overwrite the same folder.
 
@@ -81,6 +82,11 @@ Bookmark folders are tracked by ID, so they stay synced even if you rename or mo
 - You are free to redistribute and modify it (MIT License). Please keep the copyright notice and license text when distributing.
 
 ## Changelog
+
+### v0.10.0
+
+- Added an “All”, “YouTube”, and “Web articles” type filter to the right of the search box. It can be combined with search, source filtering, and the held view.
+- Added “Standard”, “Compact”, and “List” display densities. The choice is saved, and the `D` key cycles through them.
 
 ### v0.9.9
 

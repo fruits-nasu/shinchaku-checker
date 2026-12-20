@@ -106,9 +106,9 @@
   header{padding:16px 0 0}
   body.ui-hidden #controls{display:none}
   body.ui-hidden #filterRow{display:none}
-  #filterRow{display:flex;gap:8px;align-items:center;margin-top:14px;padding:9px 10px;background:var(--surface);border:1px solid var(--border);border-radius:14px;box-shadow:var(--shadow-sm)}
-  #queueSearch{flex:1 1 280px;min-width:160px;font:inherit;font-size:14px;padding:8px 12px;border:1px solid var(--border);border-radius:10px;background:var(--surface-2);color:var(--text)}
-  #channelFilter{flex:0 1 280px;min-width:150px;font:inherit;font-size:14px;padding:8px 10px;border:1px solid var(--border);border-radius:10px;background:var(--surface-2);color:var(--text)}
+  #filterRow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:14px;padding:9px 10px;background:var(--surface);border:1px solid var(--border);border-radius:14px;box-shadow:var(--shadow-sm)}
+  #queueSearch{flex:1 1 180px;min-width:120px;font:inherit;font-size:14px;padding:8px 12px;border:1px solid var(--border);border-radius:10px;background:var(--surface-2);color:var(--text)}
+  #channelFilter{flex:0 1 220px;min-width:130px;font:inherit;font-size:14px;padding:8px 10px;border:1px solid var(--border);border-radius:10px;background:var(--surface-2);color:var(--text)}
   #queueSearch:focus,#channelFilter:focus{outline:none;border-color:var(--accent);background:var(--surface)}
   #clearFilter{padding:8px 13px;border-radius:10px}
   #toggleHeld{padding:8px 13px;border-radius:10px;white-space:nowrap}
@@ -355,6 +355,41 @@
   body.lang-en .lede{max-width:1240px}
   body.lang-en #status{min-width:170px}
   @media (max-width:1100px){body.lang-en .toolbar{flex-wrap:wrap}}
+  /* ---------- 種別フィルター・表示密度（追加分のみ） ---------- */
+  #typeFilterSwitch,#displayDensitySwitch{flex:none}
+  #displayDensitySwitch{margin-left:auto}
+  #typeFilterSwitch button:disabled,#displayDensitySwitch button:disabled{opacity:.38;cursor:not-allowed}
+  body.density-compact #list{grid-template-columns:repeat(auto-fill,minmax(205px,1fr));gap:10px}
+  body.density-compact .item{border-radius:16px;padding:8px}
+  body.density-compact .thumb-wrap{border-radius:11px}
+  body.density-compact .published-date{margin-top:6px}
+  body.density-compact .avatar{width:20px;height:20px;font-size:11px}
+  body.density-compact .channel-name{font-size:12.5px}
+  body.density-compact .published-date .date{font-size:12.5px}
+  body.density-compact .title{min-height:calc(1em*1.45*2);-webkit-line-clamp:2}
+  body.density-compact .title-wrap .title{padding-right:48px}
+  body.density-compact .title-wrap.has-list .title{padding-right:92px}
+  body.density-compact.lang-en .title-wrap .title{padding-right:58px}
+  body.density-compact.lang-en .title-wrap.has-list .title{padding-right:108px}
+  body.density-compact .title-wrap .source-link,body.density-compact .title-wrap .hold-button{padding:2px 7px;font-size:10.5px}
+  body.density-list #list{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  body.density-list .item{display:grid;grid-template-columns:144px minmax(0,1fr);grid-template-rows:auto 1fr auto;column-gap:12px;min-height:96px;border-radius:16px;padding:8px}
+  body.density-list .item:has(input:checked){box-shadow:inset 4px 0 0 var(--accent),var(--shadow-md)}
+  body.density-list .thumb-wrap{grid-row:1/4;width:144px;height:81px;aspect-ratio:auto;align-self:center;border-radius:11px}
+  body.density-list .thumb-wrap svg,body.density-list .thumb-wrap img{width:144px;height:81px;aspect-ratio:auto}
+  body.density-list .published-date{grid-column:2;grid-row:1;margin-top:0}
+  body.density-list .title-wrap{grid-column:2;grid-row:2;margin:3px 0 0}
+  body.density-list .title{min-height:calc(1em*1.45*2);-webkit-line-clamp:2}
+  body.density-list .held-until{grid-column:2;grid-row:3}
+  @media (max-width:1199px){body.density-list #list{grid-template-columns:minmax(0,1fr)}}
+  @media (max-width:760px){
+    body.density-compact #list{grid-template-columns:repeat(auto-fill,minmax(min(205px,100%),1fr));gap:10px}
+    #displayDensitySwitch{margin-left:0}
+  }
+  @media (max-width:560px){
+    body.density-list .item{grid-template-columns:112px minmax(0,1fr);column-gap:10px}
+    body.density-list .thumb-wrap,body.density-list .thumb-wrap svg,body.density-list .thumb-wrap img{width:112px;height:63px}
+  }
 </style>
 </head>
 <body>
@@ -378,7 +413,7 @@
 <header id="controls"><div class="wrap">
   <div class="title-row">
     <h1>新着チェッカー</h1>
-    <span class="title-actions"><button id="toggleLanguage" title="Language / 言語">English</button><button id="toggleTheme">ダークモード</button><button id="resumeWork" disabled>作業再開</button><button id="stopWork" disabled>作業停止</button></span>
+    <span class="title-actions"><button id="toggleLanguage" title="Language / 言語" disabled>English</button><button id="toggleTheme">ダークモード</button><button id="resumeWork" disabled>作業再開</button><button id="stopWork" disabled>作業停止</button></span>
   </div>
   <p class="lede">対象フォルダのチャンネル・サイトの新着を未確認に並べます。チェックを残したものだけを開き、表示中の全件を確認済みにします。Shortsは設定で含めることもできます。</p>
   <div id="firstRunGuide" hidden>
@@ -437,11 +472,21 @@
 </div></header>
 <div class="wrap"><div id="filterRow" aria-label="未確認の検索・絞り込み">
   <input id="queueSearch" type="search" placeholder="タイトル・チャンネル名・サイト名で検索" aria-label="タイトル・チャンネル名・サイト名で検索" disabled>
+  <div id="typeFilterSwitch" class="seg" role="group" aria-label="種別で絞り込む">
+    <button type="button" data-type-filter="all" class="active" aria-pressed="true" title="YouTube動画とWeb記事の両方を表示" disabled>全て</button>
+    <button type="button" data-type-filter="youtube" aria-pressed="false" title="YouTube動画だけを表示" disabled>YouTube</button>
+    <button type="button" data-type-filter="web" aria-pressed="false" title="Web記事だけを表示" disabled>Web記事</button>
+  </div>
   <select id="channelFilter" aria-label="チャンネルで絞り込む" disabled><option value="">全ての対象</option></select>
   <button id="toggleHeld" type="button" aria-pressed="false" disabled>保留中 0件</button>
   <button id="clearFilter" disabled>クリア</button>
+  <div id="displayDensitySwitch" class="seg" role="group" aria-label="表示密度" title="表示密度（Dキーで切り替え）">
+    <button type="button" data-display-density="standard" class="active" aria-pressed="true" title="標準表示" disabled>標準</button>
+    <button type="button" data-display-density="compact" aria-pressed="false" title="コンパクト表示" disabled>コンパクト</button>
+    <button type="button" data-display-density="list" aria-pressed="false" title="リスト表示" disabled>リスト</button>
+  </div>
 </div></div>
-<main id="list"></main>
+<main id="list" tabindex="-1"></main>
 <dialog id="restoreDialog" class="dialog-box dialog-small">
   <h2>記録を復元する</h2>
   <div class="muted">「記録を書き出す」で保存したファイルから、未確認・確認済み・既知記録・対象フォルダ設定を復元します。</div>
