@@ -5,10 +5,13 @@ A Chrome extension that lets you review new videos and articles from YouTube cha
 [日本語 README](README.md)
 
 - The main screen with the controls shown. You can change which bookmark folders are checked and access other features from here.
-![New Content Checker main screen with controls shown](docs/screenshot_en_1.jpg)
 
+--- 
+![New Content Checker main screen with controls shown](docs/screenshot_en_1.jpg)
+---
 - With the UI hidden, only the top bar remains, leaving more room to review cards. Clicking “Open checked items…” opens them in tabs, marks everything shown as reviewed, and loads the next batch.
 ![New Content Checker with the UI hidden](docs/screenshot_en_2.jpg)
+---
 
 ## Download
 
