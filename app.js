@@ -1187,6 +1187,32 @@ function refreshFilterControls() {
     button.setAttribute("aria-pressed", String(active));
   }
 }
+// タイトルが枠（標準・リスト3行／コンパクト2行）からはみ出したカードだけ
+// 「…」を表示する。最大50件の読み取りを先にまとめてからクラスを書き換え、
+// レイアウトスラッシングを避ける。描画・密度切替・言語切替・幅変更の
+// いずれでも、次フレームに1回だけ判定する（連続呼び出しはまとめる）。
+let titleTruncationFrame = 0;
+let titleTruncationResizeTimer = null;
+function updateTitleTruncation() {
+  titleTruncationFrame = 0;
+  const wraps = [...document.querySelectorAll("#list .title-wrap")];
+  const truncated = wraps.map(wrap => wrap.scrollHeight > wrap.clientHeight + 2);
+  wraps.forEach((wrap, i) => {
+    if (wrap.classList.contains("is-truncated") !== truncated[i]) {
+      wrap.classList.toggle("is-truncated", truncated[i]);
+    }
+  });
+}
+function scheduleTitleTruncation() {
+  if (titleTruncationFrame) return;
+  titleTruncationFrame = requestAnimationFrame(updateTitleTruncation);
+}
+window.addEventListener("resize", () => {
+  clearTimeout(titleTruncationResizeTimer);
+  titleTruncationResizeTimer = setTimeout(scheduleTitleTruncation, 100);
+});
+window.addEventListener("i18n:applied", scheduleTitleTruncation);
+document.fonts?.ready?.then(scheduleTitleTruncation).catch(() => {});
 function applyDisplayDensity() {
   displayDensity = normalizeDisplayDensity(displayDensity);
   document.body.classList.toggle("density-compact", displayDensity === "compact");
@@ -1196,6 +1222,7 @@ function applyDisplayDensity() {
     button.classList.toggle("active", active);
     button.setAttribute("aria-pressed", String(active));
   }
+  scheduleTitleTruncation();
 }
 function viewQueue() {
   pruneExpiredHolds();
@@ -1329,7 +1356,7 @@ function render(message = "") {
         ${duration ? `<span class="duration-badge">${duration}</span>` : ""}
       </div>
       <div class="published-date"><span class="channel"><span class="avatar" style="background:hsl(${hue},45%,42%)" aria-hidden="true">${escapeHtml(initial)}</span><span class="channel-name">${escapeHtml(channel)}</span></span><span class="date">${escapeHtml(window.I18N ? I18N.formatCardDate(v.published) : (v.published || "").slice(0, 10).replaceAll("-", "/"))}</span></div>
-      <div class="title-wrap${listUrl ? " has-list" : ""}"><span class="title" title="${escapeHtml(v.title)}"><a href="${escapeHtml(v.url)}" target="_blank" rel="noopener">${escapeHtml(v.title)}</a></span><span class="card-actions">${holdButton}${listUrl ? `<a class="source-link" href="${escapeHtml(listUrl)}" target="_blank" rel="noopener" title="一覧ページを開く">一覧</a>` : ""}</span></div>${heldLabel ? `<div class="held-until">保留：${escapeHtml(heldLabel)}</div>` : ""}
+      <div class="title-wrap${listUrl ? " has-list" : ""}"><span class="title-spacer" aria-hidden="true"></span><span class="card-actions"><span class="title-ellipsis" aria-hidden="true">…</span>${holdButton}${listUrl ? `<a class="source-link" href="${escapeHtml(listUrl)}" target="_blank" rel="noopener" title="一覧ページを開く">一覧</a>` : ""}</span><span class="title" title="${escapeHtml(v.title)}"><a href="${escapeHtml(v.url)}" target="_blank" rel="noopener">${escapeHtml(v.title)}</a></span></div>${heldLabel ? `<div class="held-until">保留：${escapeHtml(heldLabel)}</div>` : ""}
     </label>`;
   }).join("") : (viewCount && queueTypeFilter !== "all" && !queueSearchText.trim() && !queueChannelFilter
     ? `<div class="empty"><strong>${showHeld
@@ -1344,6 +1371,7 @@ function render(message = "") {
     : bookmarkSync && !bookmarkSync.folderFound && !registeredChannels.length
     ? '<div class="empty"><strong>対象フォルダが選択されていません</strong>「対象フォルダ」ボタンから、チェックしたいチャンネル・サイトのブックマークが入ったフォルダを選んでください。フォルダがまだない場合は、ブックマークにフォルダを作り、チャンネルの動画一覧ページやサイトをブックマークしてから指定してください。</div>'
     : '<div class="empty"><strong>未確認の項目はありません</strong>「新着チェック」で最新の動画・記事を取得できます。</div>');
+  scheduleTitleTruncation();
 }
 
 function listPageUrl(v) {

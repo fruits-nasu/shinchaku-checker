@@ -1,4 +1,4 @@
-# New Content Checker v0.10.0
+# New Content Checker v0.10.1
 
 A Chrome extension that lets you review new videos and articles from YouTube channels and websites in your bookmark folders, and open the ones you choose in tabs. You can also choose to include YouTube Shorts.
 
@@ -82,6 +82,10 @@ Bookmark folders are tracked by ID, so they stay synced even if you rename or mo
 - You are free to redistribute and modify it (MIT License). Please keep the copyright notice and license text when distributing.
 
 ## Changelog
+
+### v0.10.1
+
+- Card titles now use the full width except on the last line, which leaves room for the “Hold” and “List” buttons. List view titles now show up to three lines.
 
 ### v0.10.0
 

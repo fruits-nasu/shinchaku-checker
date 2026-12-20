@@ -598,6 +598,8 @@
     if (btn) btn.textContent = lang === "en" ? "日本語" : "English";
     if (lang === "en") {
       translateTree(document.body);
+      // ボタン幅が変わるため、タイトルの「…」判定をやり直させる
+      window.dispatchEvent(new Event("i18n:applied"));
       if (!observer) {
         observer = new MutationObserver(mutations => {
           observer.disconnect();
