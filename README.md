@@ -3,6 +3,7 @@
 **English:** New Content Checker is a Chrome extension that lists new videos and articles from YouTube channels and websites in your bookmark folders as cards, so you can pick which ones to open in tabs. See the [English README](README.en.md) for details.
 
 ブックマークフォルダに入れたYouTubeチャンネルや記事サイトの新着をまとめてタブで開いて閲覧できるChrome拡張機能です。Shortsは設定で含めることもできます。
+
 ---
 - 操作UIを表示した画面です。対象フォルダの切り替えや各種機能にアクセスできます。
 ![操作UIを表示した新着チェッカーの画面](docs/screenshot_1.jpg)
