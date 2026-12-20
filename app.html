@@ -298,6 +298,17 @@
   .permission-origin{color:var(--muted);font-size:12.5px;line-height:1.45;overflow-wrap:anywhere}
   #permissionDialogError{margin-top:8px;color:var(--danger);font-size:13.5px;line-height:1.55;white-space:pre-line}
   #permissionDialogError:empty{display:none}
+  /* アプリの更新確認ダイアログ */
+  #appUpdateVersions{margin-top:12px;line-height:1.8;font-size:14px;background:var(--surface-2);border-radius:14px;padding:12px 16px;font-variant-numeric:tabular-nums;white-space:pre-line}
+  #appUpdateVersions:empty{display:none}
+  .app-update-notes{margin-top:12px;max-height:220px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;
+    font-size:13.5px;line-height:1.65;color:var(--muted);border:1px solid var(--border);
+    border-radius:14px;padding:12px 16px;background:var(--surface-2)}
+  .app-update-notes[hidden],#appUpdateSteps[hidden]{display:none}
+  #appUpdateSteps{margin-top:12px}
+  #appUpdateSteps ol{margin:6px 0 0;padding-left:22px}
+  #appUpdateSteps li{margin-top:3px}
+  .app-update-privacy{margin-top:12px;font-size:12.5px}
   @media (max-width:640px){.feed-url-item{grid-template-columns:1fr}}
   .panel-record>:nth-child(3){margin-top:9px;padding-top:0}
   .panel-record>:nth-child(4){margin-top:auto;padding-top:9px}
@@ -317,7 +328,7 @@
     position:relative;display:block;overflow:hidden;overflow-clip-margin:3px;
     height:calc(var(--title-leading)*var(--title-lines));margin:5px 0 2px;
     font-size:var(--title-size);line-height:1.45}
-  .title-wrap .title{display:block;margin:0;padding-right:0;overflow:visible}
+  .title-wrap .title{display:block;margin:0;padding-right:0;overflow:visible;min-height:0}
   .title-wrap .title a{display:block;height:calc(var(--title-leading)*var(--title-lines));line-break:anywhere}
   .title-spacer{float:right;width:0;height:calc(var(--title-leading)*(var(--title-lines) - 1) + .5px)}
   .card-actions{position:static;float:right;clear:right;display:flex;gap:4px;align-items:center;
@@ -424,7 +435,7 @@
     <h1>新着チェッカー</h1>
     <span class="title-actions"><button id="toggleLanguage" title="Language / 言語" disabled>English</button><button id="toggleTheme">ダークモード</button><button id="resumeWork" disabled>作業再開</button><button id="stopWork" disabled>作業停止</button></span>
   </div>
-  <p class="lede">対象フォルダのチャンネル・サイトの新着を未確認に並べます。チェックを残したものだけを開き、表示中の全件を確認済みにします。Shortsは設定で含めることもできます。</p>
+  <p class="lede">対象フォルダのチャンネル・サイトの新着を未確認に並べます。チェックを残したものだけを開き、表示中の全件を確認済みにします。ショート動画は設定で含めることもできます。</p>
   <div id="firstRunGuide" hidden>
     <p class="muted"><strong>はじめに、対象フォルダを選んでください。</strong><br>チェックしたいYouTubeチャンネルやWebサイトのブックマークが入ったフォルダを選ぶと、新着チェックの対象になります。<br>フォルダがまだない場合は、ブックマークにフォルダを作り、チャンネルの動画一覧ページやサイトをブックマークしてから「対象フォルダを選ぶ」で指定してください。初回の新着チェックでは、YouTubeは最新15件までの範囲で過去1ヶ月分、Webサイトは過去1ヶ月分の記事が未確認に入ります。</p>
     <button id="firstRunFolderButton" class="primary">対象フォルダを選ぶ</button>
@@ -454,7 +465,7 @@
       <div class="row feed-url-row">
         <button id="openFeedUrlDialog" disabled>フィードURLを指定</button>
       </div>
-      <label class="check-label note"><input id="includeShorts" type="checkbox"> Shortsも含める</label>
+      <label class="check-label note"><input id="includeShorts" type="checkbox"> ショート動画も含める</label>
       <span id="bookmarkStatus" class="muted note">ブックマーク未同期</span>
       <span id="checkErrors" class="muted note" hidden></span>
     </section>
@@ -465,6 +476,7 @@
         <button id="restoreState" disabled>記録を復元する</button>
         <input id="restoreFile" type="file" accept=".json,application/json" hidden>
         <button id="undo" disabled>直前のバッチを戻す</button>
+        <button id="checkAppUpdate" disabled>アプリの更新を確認</button>
       </div>
       <label class="hold-duration-row note">保留期間
         <select id="holdDuration" disabled>
@@ -540,7 +552,7 @@
 </dialog>
 <dialog id="backfillDialog" class="dialog-box">
   <h2>過去の動画を追加</h2>
-  <div class="muted">選んだチャンネルの過去動画を未確認に追加します。公開日は概算です。Shortsは「Shortsも含める」設定によります。</div>
+  <div class="muted">選んだチャンネルの過去動画を未確認に追加します。公開日は概算です。ショート動画は「ショート動画も含める」設定によります。</div>
   <input id="backfillSearch" type="search" placeholder="チャンネル名・分類で絞り込む">
   <div id="backfillTree"></div>
   <div class="dialog-row">
@@ -565,6 +577,27 @@
     <button id="backfillCancel">キャンセル</button>
     <button id="backfillPreview">取得して件数を確認</button>
     <button id="backfillAdd" class="primary" disabled>未確認に追加</button>
+  </div>
+</dialog>
+<dialog id="appUpdateDialog" class="dialog-box dialog-small" aria-labelledby="appUpdateTitle">
+  <h2 id="appUpdateTitle">アプリの更新を確認</h2>
+  <div id="appUpdateMessage" class="muted" role="status"></div>
+  <div id="appUpdateVersions"></div>
+  <div id="appUpdateNotes" class="app-update-notes" hidden></div>
+  <div id="appUpdateSteps" class="muted" hidden>
+    <div>更新の手順</div>
+    <ol>
+      <li>ダウンロードしたZIPを展開します。</li>
+      <li>現在使っている拡張機能フォルダへ上書きします。</li>
+      <li>chrome://extensions で再読み込みします。</li>
+      <li>フォルダを削除したり、別フォルダとして読み直したりしないでください。拡張機能IDが変わり、記録が引き継がれない場合があります。</li>
+    </ol>
+  </div>
+  <div class="muted app-update-privacy">ボタンを押したときだけGitHubへ問い合わせます。ブックマークや記録は送りません。</div>
+  <div class="dialog-actions">
+    <button id="appUpdateClose">閉じる</button>
+    <button id="appUpdateReleasePage">リリースページを開く</button>
+    <button id="appUpdateDownload" class="primary" hidden>更新をダウンロード</button>
   </div>
 </dialog>
 <script src="i18n.js"></script>

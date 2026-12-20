@@ -38,7 +38,7 @@ function normalizeRegisteredChannels(v) {
 let stopRequested = false;
 let loaded = false;        // load()完了前は保存・主要操作をしない
 let batchRunning = false;  // バッチ実行中の二重実行防止
-let busyTask = null;       // "check" | "backfill" | "restore" | "batch" | "import" | "export" | "sync" の排他
+let busyTask = null;       // "check" | "backfill" | "restore" | "batch" | "import" | "export" | "sync" | "app-update" の排他
 let statusMessage = "";    // 状態表示の下段（再描画で古い文に戻さない）
 let pendingExternalRefresh = false; // busy中に他タブ変更を受けたら、終了時に再読込する
 let feedUrlSaving = false;
@@ -1007,7 +1007,7 @@ function refreshBusyButtons(batch) {
   for (const id of ["checkUpdates", "checkUpdatesTop", "openBackfillDialog", "restoreState",
                     "exportState", "syncBookmarks", "openFolderDialog",
                     "allowWebAccess", "openFeedUrlDialog", "groupTabs", "importSubscriptions", "includeShorts",
-                    "firstRunFolderButton"]) {
+                    "firstRunFolderButton", "checkAppUpdate"]) {
     const el = $(id);
     if (el) el.disabled = busy;
   }
@@ -1031,6 +1031,11 @@ function refreshBusyButtons(batch) {
   const checkLabel = busyTask === "check" ? "チェック中…" : "新着チェック";
   $("checkUpdates").textContent = checkLabel;
   $("checkUpdatesTop").textContent = checkLabel;
+  const appUpdateButton = $("checkAppUpdate");
+  if (appUpdateButton) {
+    appUpdateButton.disabled = busy || batchRunning;
+    appUpdateButton.textContent = busyTask === "app-update" ? "確認中…" : "アプリの更新を確認";
+  }
   $("checkAll").disabled = !loaded || batchRunning || Boolean(busyTask);
   $("uncheckAll").disabled = !loaded || batchRunning || Boolean(busyTask);
   $("undo").disabled = !loaded || batchRunning || Boolean(busyTask) || lastBatch.length === 0;
@@ -1352,7 +1357,7 @@ function render(message = "") {
     <label class="item" tabindex="0">
       <div class="thumb-wrap">${v.thumbnail ? `<img src="${escapeHtml(v.thumbnail)}" alt="" loading="lazy" decoding="async">` : ""}
         <input class="pick" type="checkbox" data-index="${i}" data-key="${escapeHtml(key)}" data-video-id="${escapeHtml(v.video_id || "")}" aria-label="この項目を開く対象にする" ${!loaded || batchRunning || busyTask ? "disabled" : ""} ${selectionState.get(key) === false ? "" : "checked"}>
-      <div class="card-foot">${isShort(v) ? `<span class="shorts-chip">Shorts</span>` : ""}</div>
+      <div class="card-foot">${isShort(v) ? `<span class="shorts-chip">ショート</span>` : ""}</div>
         ${duration ? `<span class="duration-badge">${duration}</span>` : ""}
       </div>
       <div class="published-date"><span class="channel"><span class="avatar" style="background:hsl(${hue},45%,42%)" aria-hidden="true">${escapeHtml(initial)}</span><span class="channel-name">${escapeHtml(channel)}</span></span><span class="date">${escapeHtml(window.I18N ? I18N.formatCardDate(v.published) : (v.published || "").slice(0, 10).replaceAll("-", "/"))}</span></div>
@@ -2000,6 +2005,233 @@ $("list").addEventListener("change", e => {
     saveSelection(previousSelection);
   }
 });
+// ---- アプリの更新確認 ----
+// ボタンを押したときだけ、固定リポジトリの最新安定版をGitHubへ1回問い合わせる。
+// 拡張機能自身では上書き・再インストールできないため、ZIPのダウンロードと
+// 上書き手順の案内までを行う。記録やブックマークは送らない。
+// ---- app-update pure logic start ----
+const APP_UPDATE_REPO = "fruits-nasu/shinchaku-checker";
+const APP_UPDATE_RELEASES_URL = `https://github.com/${APP_UPDATE_REPO}/releases`;
+function parseAppVersion(value, { requireV = false } = {}) {
+  const text = String(value || "").trim();
+  const match = requireV
+    ? text.match(/^v(\d+)\.(\d+)\.(\d+)$/)
+    : text.match(/^v?(\d+(?:\.\d+){0,3})$/);
+  if (!match) return null;
+  const parts = requireV ? match.slice(1) : match[1].split(".");
+  const numbers = parts.map(Number);
+  return numbers.every(n => Number.isSafeInteger(n) && n >= 0) ? numbers : null;
+}
+function compareAppVersions(a, b) {
+  const length = Math.max(a.length, b.length);
+  for (let i = 0; i < length; i++) {
+    const diff = (a[i] || 0) - (b[i] || 0);
+    if (diff) return diff < 0 ? -1 : 1;
+  }
+  return 0;
+}
+function appUpdateAssetName(version) {
+  return `shinchaku-checker-v${version}.zip`;
+}
+// URLのタグ部分は元のタグ文字列（先行ゼロ等を含む）をそのまま使う。
+// 資産名は正規化したバージョンから組み立て、selectAppUpdateAssetの照合と揃える。
+function buildAppUpdateReleaseUrl(tag) {
+  return `${APP_UPDATE_RELEASES_URL}/tag/${encodeURIComponent(tag)}`;
+}
+function buildAppUpdateDownloadUrl(tag, version) {
+  return `${APP_UPDATE_RELEASES_URL}/download/${encodeURIComponent(tag)}/` +
+    appUpdateAssetName(version);
+}
+function selectAppUpdateAsset(assets, version) {
+  if (!Array.isArray(assets)) return null;
+  const expected = appUpdateAssetName(version);
+  return assets.find(asset => asset && asset.name === expected &&
+    (asset.state === undefined || asset.state === "uploaded") &&
+    // size 0（空のアップロード等）はダウンロード対象にしない。欠落時はstateと同様に許容する
+    (asset.size === undefined || Number(asset.size) > 0)) || null;
+}
+function classifyAppUpdateHttpError(status, rateLimitRemaining, retryAfter) {
+  // 二次レート制限は403＋retry-afterで返ることがあるため、利用制限として扱う
+  const hasRetryAfter = retryAfter !== null && retryAfter !== undefined &&
+    String(retryAfter).trim() !== "";
+  if (status === 429 ||
+      (status === 403 && (String(rateLimitRemaining) === "0" || hasRetryAfter))) {
+    return "rate-limit";
+  }
+  if (status === 404) return "not-found";
+  return "http";
+}
+function evaluateAppUpdate(currentVersion, release) {
+  const current = parseAppVersion(currentVersion);
+  if (!current || !release || typeof release !== "object" ||
+      release.draft || release.prerelease) {
+    return { kind: "invalid" };
+  }
+  const latest = parseAppVersion(release.tag_name, { requireV: true });
+  if (!latest) return { kind: "invalid" };
+  const latestVersion = latest.join(".");
+  const compared = compareAppVersions(latest, current);
+  return {
+    kind: compared > 0 ? "newer" : compared < 0 ? "ahead" : "latest",
+    latestVersion,
+    // 表示・資産名は正規化したlatestVersion、URLのタグ部分は元のタグ文字列を使う
+    latestTag: String(release.tag_name).trim(),
+    hasAsset: Boolean(selectAppUpdateAsset(release.assets, latestVersion)),
+  };
+}
+function extractAppUpdateNotes(body, lang) {
+  let text = String(body || "").replace(/\r\n?/g, "\n").trim();
+  if (!text) return "";
+  // 日英併記ノート（日本語全文、区切り線、英語全文）では表示言語側を優先する
+  const parts = text.split(/\n[ \t]*-{3,}[ \t]*\n/);
+  if (parts.length > 1) {
+    text = lang === "en" && /[A-Za-z]{3}/.test(parts[1]) ? parts[1] : parts[0];
+  }
+  const lines = text.split("\n")
+    .map(line => line
+      .replace(/^\s{0,3}#{1,6}\s+/, "")
+      .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+      .replace(/(\*\*|__)(.+?)\1/g, "$2")
+      .replace(/`([^`]+)`/g, "$1")
+      .replace(/^\s*>\s?/, "")
+      .trimEnd())
+    .filter(line => !/^v\d+\.\d+\.\d+$/.test(line.trim()))
+    .filter((line, index, all) => line.trim() || (index > 0 && all[index - 1].trim()));
+  let excerpt = lines.slice(0, 14).join("\n").trim();
+  const truncated = lines.length > 14 || excerpt.length > 700;
+  if (excerpt.length > 700) excerpt = excerpt.slice(0, 700).trimEnd();
+  if (excerpt && truncated) excerpt += "\n…";
+  return excerpt;
+}
+// ---- app-update pure logic end ----
+let appUpdateDownloadUrl = "";
+let appUpdateReleaseUrl = APP_UPDATE_RELEASES_URL;
+function showAppUpdateDialog({ message, versions = "", notes = "", showSteps = false,
+                               // 既定値は前回のタグではなくreleases一覧に固定する（エラー系で前回を指さない）
+                               downloadUrl = "", releaseUrl = APP_UPDATE_RELEASES_URL }) {
+  appUpdateDownloadUrl = downloadUrl;
+  appUpdateReleaseUrl = releaseUrl;
+  $("appUpdateMessage").textContent = message;
+  $("appUpdateVersions").textContent = versions;
+  const notesEl = $("appUpdateNotes");
+  notesEl.textContent = notes; // リリースノートはHTMLとして実行せず文字として表示する
+  notesEl.hidden = !notes;
+  $("appUpdateSteps").hidden = !showSteps;
+  $("appUpdateDownload").hidden = !downloadUrl;
+  const dialog = $("appUpdateDialog");
+  if (!dialog.open) dialog.showModal();
+  (downloadUrl ? $("appUpdateDownload") : $("appUpdateClose")).focus();
+}
+async function checkAppUpdate() {
+  if (batchRunning || !acquireBusy("app-update")) return;
+  const currentVersion = String(chrome.runtime.getManifest?.().version || "");
+  const lang = window.I18N?.lang === "en" ? "en" : "ja";
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 10000);
+    const timeoutMessage =
+      "更新確認がタイムアウトしました。通信環境を確認して、もう一度お試しください。";
+    let response;
+    let release;
+    try {
+      // タイムアウトはヘッダー受信後、本文（response.json()）の読み取り完了まで効かせる
+      try {
+        response = await fetch(
+          `https://api.github.com/repos/${APP_UPDATE_REPO}/releases/latest`, {
+            headers: { Accept: "application/vnd.github+json" },
+            credentials: "omit",
+            cache: "no-store",
+            signal: controller.signal,
+          });
+      } catch (error) {
+        showAppUpdateDialog({
+          message: error?.name === "AbortError"
+            ? timeoutMessage
+            : "GitHubへ接続できませんでした。通信環境を確認して、もう一度お試しください。",
+        });
+        return;
+      }
+      if (!response.ok) {
+        const kind = classifyAppUpdateHttpError(
+          response.status,
+          response.headers.get("x-ratelimit-remaining"),
+          response.headers.get("retry-after"));
+        showAppUpdateDialog({
+          message: kind === "rate-limit"
+            ? "GitHubの利用制限に達したため、更新を確認できませんでした。しばらく待ってからもう一度お試しください。"
+            : kind === "not-found"
+              ? "GitHubで最新リリースが見つかりませんでした。"
+              : `GitHubへの問い合わせに失敗しました（HTTP ${response.status}）。`,
+        });
+        return;
+      }
+      try {
+        release = await response.json();
+      } catch (error) {
+        // 本文読み取り中のタイムアウト（AbortError）は想定外応答ではなくタイムアウトとして伝える
+        showAppUpdateDialog({
+          message: error?.name === "AbortError"
+            ? timeoutMessage
+            : "GitHubから想定外の応答が返ったため、更新を確認できませんでした。",
+        });
+        return;
+      }
+    } finally {
+      clearTimeout(timer);
+    }
+    const result = evaluateAppUpdate(currentVersion, release);
+    if (result.kind === "invalid") {
+      showAppUpdateDialog({ message: "GitHubから想定外の応答が返ったため、更新を確認できませんでした。" });
+      return;
+    }
+    const releaseUrl = buildAppUpdateReleaseUrl(result.latestTag);
+    if (result.kind === "latest") {
+      showAppUpdateDialog({
+        message: "最新バージョンです。",
+        versions: `現在のバージョン: v${currentVersion}`,
+        releaseUrl,
+      });
+    } else if (result.kind === "ahead") {
+      showAppUpdateDialog({
+        message: "手元のバージョンの方が新しいため、更新はありません。",
+        versions: `現在のバージョン: v${currentVersion}\n最新バージョン: v${result.latestVersion}`,
+        releaseUrl,
+      });
+    } else {
+      showAppUpdateDialog({
+        // 想定ZIPが無いときは上書き手順を出さず、リリースページでの確認へ案内する
+        message: result.hasAsset
+          ? "新しいバージョンがあります。"
+          : "新しいバージョンがありますが、想定したZIPファイルが見つかりませんでした。リリースページで確認してください。",
+        versions: `現在のバージョン: v${currentVersion}\n新しいバージョン: v${result.latestVersion}`,
+        notes: extractAppUpdateNotes(release.body, lang) ||
+          "更新内容はリリースページで確認してください。",
+        showSteps: result.hasAsset,
+        // ダウンロード先は固定リポジトリの想定ZIP名から組み立て、応答内のURLは使わない
+        downloadUrl: result.hasAsset
+          ? buildAppUpdateDownloadUrl(result.latestTag, result.latestVersion)
+          : "",
+        releaseUrl,
+      });
+    }
+  } finally {
+    releaseBusy("app-update");
+  }
+}
+function openAppUpdateUrl(url) {
+  if (!url) return;
+  try {
+    const created = chrome.tabs.create({ url });
+    if (created?.catch) created.catch(() => window.open(url, "_blank", "noopener"));
+  } catch {
+    window.open(url, "_blank", "noopener");
+  }
+}
+$("checkAppUpdate").addEventListener("click", () => { checkAppUpdate().catch(() => {}); });
+$("appUpdateClose").addEventListener("click", () => $("appUpdateDialog").close());
+$("appUpdateDownload").addEventListener("click", () => openAppUpdateUrl(appUpdateDownloadUrl));
+$("appUpdateReleasePage").addEventListener("click", () => openAppUpdateUrl(appUpdateReleaseUrl));
 $("openBatch").addEventListener("click", openBatch);
 $("undo").addEventListener("click", undo);
 $("exportState").addEventListener("click", () =>

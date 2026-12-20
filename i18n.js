@@ -65,7 +65,7 @@
     "UIを隠す": "Hide UI", "UIを表示": "Show UI",
     "ダークモード": "Dark mode", "ライトモード": "Light mode",
     "作業再開": "Skip and continue", "作業停止": "Stop",
-    "対象フォルダのチャンネル・サイトの新着を未確認に並べます。チェックを残したものだけを開き、表示中の全件を確認済みにします。Shortsは設定で含めることもできます。":
+    "対象フォルダのチャンネル・サイトの新着を未確認に並べます。チェックを残したものだけを開き、表示中の全件を確認済みにします。ショート動画は設定で含めることもできます。":
       "New videos and articles from the channels and websites in your bookmark folders are displayed as unreviewed. Only items left checked will be opened, and all displayed items will be marked as reviewed. To include YouTube Shorts, turn on “Include YouTube Shorts” below.",
     "はじめに、対象フォルダを選んでください。": "First, choose a bookmark folder.",
     "チェックしたいYouTubeチャンネルやWebサイトのブックマークが入ったフォルダを選ぶと、新着チェックの対象になります。":
@@ -99,12 +99,49 @@
     "手動指定フィードが空でした": "The specified feed was empty",
     "手動指定フィードの取得に失敗しました（「対象サイトへのアクセスを許可」を押してから再チェックしてください）":
       "Failed to fetch the specified feed (press “Allow site access”, then check again)",
-    "Shortsも含める": "Include YouTube Shorts",
+    "ショート動画も含める": "Include YouTube Shorts",
+    "ショート": "Shorts",
     "ブックマーク未同期": "Bookmarks not synced yet",
     "記録と表示": "Records & display",
     "記録を書き出す": "Export records",
     "記録を復元する": "Restore records",
     "直前のバッチを戻す": "Undo last batch",
+    "アプリの更新を確認": "Check for app updates",
+    "確認中…": "Checking…",
+    "新しいバージョンがあります。": "A new version is available.",
+    "新しいバージョンがありますが、想定したZIPファイルが見つかりませんでした。リリースページで確認してください。":
+      "A new version is available, but the expected ZIP file was not found. Please check the release page.",
+    "最新バージョンです。": "You’re using the latest version.",
+    "手元のバージョンの方が新しいため、更新はありません。":
+      "Your version is newer than the latest release, so no update is available.",
+    "現在のバージョン": "Current version",
+    "新しいバージョン": "New version",
+    "最新バージョン": "Latest version",
+    "更新内容はリリースページで確認してください。":
+      "See the release page for what’s new.",
+    "更新の手順": "How to update",
+    "ダウンロードしたZIPを展開します。": "Extract the downloaded ZIP.",
+    "現在使っている拡張機能フォルダへ上書きします。":
+      "Overwrite the extension folder you are currently using.",
+    "chrome://extensions で再読み込みします。":
+      "Reload the extension in chrome://extensions.",
+    "フォルダを削除したり、別フォルダとして読み直したりしないでください。拡張機能IDが変わり、記録が引き継がれない場合があります。":
+      "Don’t delete the folder or load it again as a different folder. The extension ID would change, and your records might not carry over.",
+    "ボタンを押したときだけGitHubへ問い合わせます。ブックマークや記録は送りません。":
+      "GitHub is contacted only when you press this button. Your bookmarks and records are not sent.",
+    "更新をダウンロード": "Download update",
+    "リリースページを開く": "Open release page",
+    "閉じる": "Close",
+    "更新確認がタイムアウトしました。通信環境を確認して、もう一度お試しください。":
+      "The update check timed out. Check your connection and try again.",
+    "GitHubへ接続できませんでした。通信環境を確認して、もう一度お試しください。":
+      "Could not connect to GitHub. Check your connection and try again.",
+    "GitHubの利用制限に達したため、更新を確認できませんでした。しばらく待ってからもう一度お試しください。":
+      "GitHub’s rate limit was reached, so the update could not be checked. Wait a while and try again.",
+    "GitHubで最新リリースが見つかりませんでした。":
+      "The latest release was not found on GitHub.",
+    "GitHubから想定外の応答が返ったため、更新を確認できませんでした。":
+      "GitHub returned an unexpected response, so the update could not be checked.",
     "開いたタブをグループ化する": "Group opened tabs",
     "保留期間": "Hold for",
     "次の新着チェックまで": "Until next check",
@@ -157,7 +194,7 @@
       "Selected folders are included in checks for new content. Selecting a parent folder also selects its subfolders. Unselected folders are excluded starting with the next check (existing unreviewed items remain).",
     "フォルダ名で絞り込む": "Filter by folder name",
     "決定": "OK",
-    "選んだチャンネルの過去動画を未確認に追加します。公開日は概算です。Shortsは「Shortsも含める」設定によります。":
+    "選んだチャンネルの過去動画を未確認に追加します。公開日は概算です。ショート動画は「ショート動画も含める」設定によります。":
       "Add older videos from the selected channels as unreviewed. Publish dates are approximate. Whether YouTube Shorts are included depends on the “Include YouTube Shorts” setting.",
     "チャンネル名・分類で絞り込む": "Filter by channel or category",
     "期間": "Period",
@@ -362,6 +399,7 @@
     return null;
   }
   const PATTERNS = [
+    [/^GitHubへの問い合わせに失敗しました（HTTP (\d+)）。$/, "The request to GitHub failed (HTTP $1)."],
     [/^チェックした内容を開いて、この(\d+)件を確認済みにする$/, m => Number(m[1]) === 1 ? "Open checked items and mark this 1 item as reviewed" : `Open checked items and mark these ${m[1]} items as reviewed`],
     [/^未確認(\d+)件中(\d+)件$/, "$2 of $1 unreviewed"],
     [/^未確認(\d+)件$/, "$1 unreviewed"],
@@ -548,7 +586,7 @@
   // 利用者データ（タイトル・チャンネル名・フォルダ名）は変換しない。
   // 合成ラベルだけは例外として変換する。
   // 過去の動画を追加の行は、チャンネル名だけを除外し「○○頃まで取得済み」等の注記は変換する。
-  const SKIP_SELECTOR = ".title,.channel-name,.folder-name,.backfill-channel-name,.backfill-category-name,.feed-site-name,.feed-site-category,.feed-site-url,.permission-site-name,.permission-origin,.channel-filter-option,#toggleLanguage";
+  const SKIP_SELECTOR = ".title,.channel-name,.folder-name,.backfill-channel-name,.backfill-category-name,.feed-site-name,.feed-site-category,.feed-site-url,.permission-site-name,.permission-origin,.channel-filter-option,.app-update-notes,#toggleLanguage";
   // 利用者データ断片を含む複合メッセージは、全体パターンだけで変換し断片置換しない
   const NO_FRAGMENT_SELECTOR = ".status-message,#bookmarkStatus,#checkErrors,#feedUrlDialogError,#folderDialogError,#backfillResult,#restoreSummary";
   function isSkipped(node) {

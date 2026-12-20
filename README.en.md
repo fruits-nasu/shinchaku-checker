@@ -1,12 +1,11 @@
-# New Content Checker v0.10.1
+# New Content Checker v0.11.0
 
 A Chrome extension that lets you review new videos and articles from YouTube channels and websites in your bookmark folders, and open the ones you choose in tabs. You can also choose to include YouTube Shorts.
 
 [日本語 README](README.md)
 
+---
 - The main screen with the controls shown. You can change which bookmark folders are checked and access other features from here.
-
---- 
 ![New Content Checker main screen with controls shown](docs/screenshot_en_1.jpg)
 ---
 - With the UI hidden, only the top bar remains, leaving more room to review cards. Clicking “Open checked items…” opens them in tabs, marks everything shown as reviewed, and loads the next batch.
@@ -66,6 +65,7 @@ Bookmark folders are tracked by ID, so they stay synced even if you rename or mo
 ## Records and updates
 
 - Records such as unreviewed and reviewed items are normally stored only in your Chrome. Use “Export records” in the “Records & display” panel to save them to a file and “Restore records” to load them back. The export includes unreviewed and reviewed items, known records, bookmark-folder settings, your monitored channel list, manually specified feed URLs, and settings such as batch size, YouTube Shorts, tab grouping, hold period, and display density. It does not include the interface language, theme, site access permissions, or the bookmarks themselves. To move to another PC, prepare the bookmarks there, allow site access again, and restore the exported file. When restoring, choose “Merge with current records (reviewed items take priority; records on either side are kept)” or “Replace with the file’s records (current records will be deleted)”.
+- Press “Check for app updates” in the “Records & display” panel to check GitHub for a newer version. If one is available, the dialog shows the start of the release notes and a “Download update” button. Updates are never checked automatically. GitHub is contacted only when you press the button, and your bookmarks and records are not sent.
 - When you receive a new version, overwrite the loaded folder with the contents of the new ZIP, then click the reload icon (↻) in `chrome://extensions`.
 - Deleting the extension deletes its records. Records also don’t carry over if you load it from a different folder, so always overwrite the same folder.
 
@@ -85,6 +85,10 @@ Bookmark folders are tracked by ID, so they stay synced even if you rename or mo
 - You are free to redistribute and modify it (MIT License). Please keep the copyright notice and license text when distributing.
 
 ## Changelog
+
+### v0.11.0
+
+- Added “Check for app updates” to the “Records & display” panel. It checks GitHub for a newer version only when pressed, and shows the start of the release notes, a download button, and overwrite steps when an update is available.
 
 ### v0.10.1
 
