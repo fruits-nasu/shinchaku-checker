@@ -14,11 +14,15 @@ A Chrome extension that lets you review new videos and articles from YouTube cha
 ![New Content Checker with the UI hidden](docs/screenshot_en_2.jpg)
 ---
 
-## Download
+## Install
+
+### From the Chrome Web Store
+
+Click “Add to Chrome” on the [Chrome Web Store](https://chromewebstore.google.com/detail/nohplibjdajonkiabjhnhocnhkflfcpm). After installing, click the toolbar icon to open it in a new full tab. If it is already open, that tab is brought to the front.
+
+### Manually from the GitHub ZIP
 
 Download the latest ZIP from **Releases**. On a PC, it is in the middle of the right-hand section.
-
-## Install
 
 1. Extract the ZIP and put the folder containing `manifest.json` somewhere easy to find.
 2. Open `chrome://extensions` in Chrome and turn on “Developer mode” in the top right.
