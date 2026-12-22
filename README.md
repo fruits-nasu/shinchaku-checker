@@ -14,11 +14,15 @@
 ![UIを隠した新着チェッカーの画面](docs/screenshot_2.jpg)
 ---
 
-## ダウンロード
+## インストール
+
+### Chromeウェブストアから
+
+[Chromeウェブストア](https://chromewebstore.google.com/detail/nohplibjdajonkiabjhnhocnhkflfcpm)で「Chromeに追加」を押してください。インストール後、ツールバーのアイコンを押すと、新しいタブでフル画面表示されます。すでに開いている場合は、そのタブへ移動します。
+
+### GitHubのZIPから手動で
 
 **Releases** から最新版のZIPをダウンロードしてください。PCから見ている場合は右セクションの中ほどにあります。
-
-## インストール
 
 1. ZIPを展開し、中に `manifest.json` があるフォルダを分かりやすい場所に置きます。
 2. Chromeで `chrome://extensions` を開き、右上の「デベロッパーモード」をオンにします。
