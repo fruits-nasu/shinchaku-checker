@@ -1475,6 +1475,30 @@ function escapeHtml(s) {
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
   }[c]));
 }
+function titleHtml(title, latinTitle) {
+  const escaped = escapeHtml(title);
+  if (!latinTitle) return escaped;
+  return escaped.replace(/[A-Za-z]{6,}/g, word => {
+    const points = new Set();
+    for (let i = 3; i < word.length - 2; i++) {
+      if (/[a-z]/.test(word[i - 1]) && /[A-Z]/.test(word[i])) points.add(i);
+    }
+    const vowels = [...word.matchAll(/[aeiouy]+/gi)].map(m => [m.index, m.index + m[0].length]);
+    for (let k = 0; k < vowels.length - 1; k++) {
+      const end = vowels[k][1];
+      const next = vowels[k + 1][0];
+      const point = next - end >= 2 ? next - 1 : end;
+      if (point >= 3 && word.length - point >= 3) points.add(point);
+    }
+    let result = "";
+    let last = 0;
+    for (const point of [...points].sort((a, b) => a - b)) {
+      result += word.slice(last, point) + "\u00ad";
+      last = point;
+    }
+    return result + word.slice(last);
+  });
+}
 
 function isFilterActive() {
   return Boolean(queueSearchText.trim() || queueChannelFilter || queueTypeFilter !== "all");
@@ -1617,12 +1641,16 @@ function refreshExecuteButton(batch) {
   const btn = $("openBatch");
   btn.disabled = !loaded || batchRunning || Boolean(busyTask) ||
     presetMigrationPending || showHeld || batch.length === 0;
-  btn.textContent = showHeld
+  const open = batch.filter(v => v && selectionState.get(keyOf(v)) !== false).length;
+  const label = showHeld
     ? "保留中のカードは開けません"
     : !batch.length
       ? "未確認はありません"
       : `チェックした内容を開いて、この${batch.length}件を確認済みにする`;
-  btn.title = btn.textContent;
+  $("openBatchLabel").textContent = label;
+  btn.querySelector(".batch-count-badge").textContent = String(open);
+  btn.title = `開く${open}件`;
+  btn.setAttribute("aria-label", `${label}（開く${open}件）`);
 }
 
 function render(message = "") {
@@ -1669,6 +1697,7 @@ function render(message = "") {
     if (channel) { let h = 0; for (const ch of channel) h = (h * 31 + ch.codePointAt(0)) % 360; hue = h; }
     const initial = channel.slice(0, 1) || "?";
     const heldLabel = showHeld ? formatHeldLabel(v) : "";
+    const latinTitle = /[A-Za-z]+(?:[ '\u2019-][A-Za-z]+)+/.test(v.title || "") || (!/[\u3040-\u30ff\u3400-\u9fff]/.test(v.title || "") && /[A-Za-z]/.test(v.title || ""));
     const holdButton = showHeld
       ? `<button type="button" class="hold-button" data-hold-key="${escapeHtml(key)}" aria-label="保留を解除する" title="保留を解除する" ${!loaded || batchRunning || busyTask || presetMigrationPending ? "disabled" : ""}>解除</button>`
       : `<button type="button" class="hold-button" data-hold-key="${escapeHtml(key)}" aria-label="保留する" title="保留（${escapeHtml(holdDurationLabel(holdDuration))}）" ${!loaded || batchRunning || busyTask || presetMigrationPending ? "disabled" : ""}>保留</button>`;
@@ -1680,7 +1709,7 @@ function render(message = "") {
         ${duration ? `<span class="duration-badge">${duration}</span>` : ""}
       </div>
       <div class="published-date"><span class="channel"><span class="avatar" style="background:hsl(${hue},45%,42%)" aria-hidden="true">${escapeHtml(initial)}</span><span class="channel-name">${escapeHtml(channel)}</span></span><span class="date">${escapeHtml(window.I18N ? I18N.formatCardDate(v.published) : (v.published || "").slice(0, 10).replaceAll("-", "/"))}</span></div>
-      <div class="title-wrap${listUrl ? " has-list" : ""}"><span class="title-spacer" aria-hidden="true"></span><span class="card-actions"><span class="title-ellipsis" aria-hidden="true">…</span>${holdButton}${listUrl ? `<a class="source-link" href="${escapeHtml(listUrl)}" target="_blank" rel="noopener" title="一覧ページを開く">一覧</a>` : ""}</span><span class="title" title="${escapeHtml(v.title)}"><a href="${escapeHtml(v.url)}" target="_blank" rel="noopener">${escapeHtml(v.title)}</a></span></div>${heldLabel ? `<div class="held-until">保留: ${escapeHtml(heldLabel)}</div>` : ""}
+      <div class="title-wrap${listUrl ? " has-list" : ""}${latinTitle ? " latin-title" : ""}"><span class="title-spacer" aria-hidden="true"></span><span class="card-actions"><span class="title-ellipsis" aria-hidden="true">…</span>${holdButton}${listUrl ? `<a class="source-link" href="${escapeHtml(listUrl)}" target="_blank" rel="noopener" title="一覧ページを開く">一覧</a>` : ""}</span><span class="title" title="${escapeHtml(v.title)}"><a${latinTitle ? ' lang="en"' : ""} href="${escapeHtml(v.url)}" target="_blank" rel="noopener">${titleHtml(v.title, latinTitle)}</a></span></div>${heldLabel ? `<div class="held-until">保留: ${escapeHtml(heldLabel)}</div>` : ""}
     </label>`;
   }).join("") : (viewCount && queueTypeFilter !== "all" && !queueSearchText.trim() && !queueChannelFilter
     ? `<div class="empty"><strong>${showHeld

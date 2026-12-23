@@ -326,6 +326,7 @@
     font-size:var(--title-size);line-height:1.45}
   .title-wrap .title{display:block;margin:0;padding-right:0;overflow:visible;min-height:0}
   .title-wrap .title a{display:block;height:calc(var(--title-leading)*var(--title-lines));line-break:anywhere}
+  .title-wrap.latin-title .title a{line-break:normal;overflow-wrap:break-word;hyphens:auto}
   .title-spacer{float:right;width:0;height:calc(var(--title-leading)*(var(--title-lines) - 1) + .5px)}
   .card-actions{position:static;float:right;clear:right;display:flex;gap:4px;align-items:center;
     height:var(--title-leading);padding-left:8px}
@@ -344,7 +345,9 @@
   .seg button{border:0;border-radius:10px;padding:7px 13px;background:transparent;color:var(--muted);font-size:15px;font-variant-numeric:tabular-nums;display:inline-flex;align-items:center;gap:7px}
   .seg button:hover{color:var(--text);background:transparent}
   .seg button.active{background:var(--seg-active);color:var(--text);font-weight:600;box-shadow:var(--shadow-sm)}
-  #openBatch{border-radius:10px;padding:9px 12px;font-size:14px;overflow:hidden;text-overflow:ellipsis}
+  #openBatch{border-radius:10px;padding:7px 12px 7px 7px;font-size:14px;overflow:hidden;display:inline-flex;align-items:center;gap:5px}
+  #openBatchLabel{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .batch-count-badge{width:24px;height:24px;flex:none;border-radius:50%;display:flex;align-items:center;justify-content:center;background:#4b5563;border:1px solid #6b7280;box-shadow:var(--shadow-sm);color:#ffb020;font-size:12px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1}
   #toggleUi{border-radius:10px;padding:9px 10px;font-size:14px}
   /* 実行ボタンは枠の大きさを変えず、内側にもう1本枠を入れて見分ける */
   #openBatch{position:relative}
@@ -370,7 +373,7 @@
   @media (max-width:1100px){.toolbar{flex-wrap:wrap}#status{flex:1 1 100%;margin-left:0;order:3}#batchSizeSwitch{margin-left:0}}
   /* 英語表示: 長い文言でも上部バーとパネルが崩れないよう少し詰める */
   body.lang-en .toolbar{gap:4px}
-  body.lang-en #openBatch{font-size:13px;padding:9px 10px;white-space:normal;line-height:1.25}
+  body.lang-en #openBatch{font-size:13px;padding:6px 10px 6px 6px;line-height:1.25}body.lang-en #openBatchLabel{white-space:normal}
   body.lang-en #checkUpdatesTop{min-width:92px;font-size:13px}
   body.lang-en .panel .row button{font-size:12.5px;padding:7px 10px}
   body.lang-en #status{min-width:170px}
@@ -480,7 +483,7 @@
       </button>
     </div>
     <button id="checkUpdatesTop" disabled>新着チェック</button>
-    <button id="openBatch" class="primary" disabled>チェックした内容を開いて、この10件を確認済みにする</button>
+    <button id="openBatch" class="primary" disabled aria-label="チェックした内容を開いて、この10件を確認済みにする"><span class="batch-count-badge" aria-hidden="true">0</span><span id="openBatchLabel">チェックした内容を開いて、この10件を確認済みにする</span></button>
     <div class="check-toggle-stack" role="group" aria-label="表示中のチェック操作">
       <button id="checkAll" title="表示中の全てにチェックを入れる" disabled>全てチェック</button>
       <button id="uncheckAll" title="表示中の全てのチェックを外す" disabled>全て外す</button>

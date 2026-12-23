@@ -1,4 +1,4 @@
-# New Content Checker v1.0.2
+# New Content Checker v1.0.3
 
 A Chrome extension that lets you review new videos and articles from YouTube channels and websites in your bookmark folders, and open the ones you choose in tabs. Each preset can include regular videos, YouTube Shorts, web articles, or any combination of them.
 
@@ -41,7 +41,7 @@ Download the latest ZIP from **Releases**. On a PC, it is in the middle of the r
 ## Daily use
 
 - Unreviewed items are shown as cards. Items from the same channel are grouped together, newest first. All items are checked by default.
-- Keep the items you want to open checked and click “Open checked items and mark these N items as reviewed” in the top bar. Only checked items open in background tabs, but all displayed items except held ones are marked as reviewed. Tabs open oldest first within each channel.
+- Keep the items you want to open checked and click “Open checked items and mark these N items as reviewed” in the top bar. The number in the circle at the left end of the button shows how many displayed items are checked. Only checked items open in background tabs, but all displayed items except held ones are marked as reviewed. Tabs open oldest first within each channel.
 - Choose 10, 30, or 50 items per batch in the top bar.
 - Search by title, channel, or site name (the search box reads “Search by title, channel, or site name”), or filter by source (“All sources” by default), using the search row above the cards. The “All”, “YouTube”, and “Web articles” buttons to the right of the search box filter by type. While a filter is applied, only the items shown can be marked as reviewed; hidden items stay unreviewed. Use “Clear” to remove the search, source, and type filters (the held view stays as it is).
 - Use “Select all” and “Deselect all” to check or uncheck all shown items.
@@ -96,6 +96,11 @@ Bookmark folders are tracked by ID, so they stay synced even if you rename or mo
 Please use [GitHub Issues](https://github.com/fruits-nasu/shinchaku-checker/issues) for bug reports and feature requests. Do not post personal information or the contents of your bookmarks.
 
 ## Changelog
+
+### v1.0.3
+- Added a circled number at the left end of the action button showing how many displayed items are checked.
+- Shortened the extension description.
+- Prevented English titles from breaking in the middle of words.
 
 ### v1.0.2
 - Refined the Japanese wording in the interface, README, and extension description to be concise and natural.
