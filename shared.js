@@ -1,13 +1,14 @@
 "use strict";
 
-// 対象ブックマークフォルダを読み取り、フォルダのパスを分類として
-// 拡張機能内に保存する共通処理。
-// 対象フォルダは複数選べ、IDの集合（targetFolderIds）で追跡するため、
+// プリセットごとの対象ブックマークフォルダを読み取り、フォルダのパスを
+// 分類として拡張機能内に保存する共通処理。
+// 対象フォルダはプリセットごとに複数選べ、IDの集合で追跡するため、
 // 名前変更や移動をしても同期が続く。親フォルダを選ぶと子フォルダも
 // 対象になり、対象フォルダの配下に新しく作られたフォルダも自動で対象になる。
-// 旧方式（targetFolderId 1件）からの移行時は、そのフォルダと配下を
-// すべて対象として引き継ぐ。IDで見つからない場合は、最後に知っている
-// 名前で探し直す。対象フォルダが未選択の初回は、利用者が選ぶまで対象なし。
+// プリセット導入前の記録は、今の対象フォルダ設定を「プリセット1」として
+// 引き継ぐ。旧方式（targetFolderId 1件）からの移行時は、そのフォルダと
+// 配下をすべて対象として引き継ぐ。IDで見つからない場合は、最後に知っている
+// 名前で探し直す。
 // フルタブ表示のページ（app.js）とバックグラウンド（background.js）の両方から使う。
 globalThis.BookmarkSync = (() => {
 
@@ -113,8 +114,8 @@ globalThis.BookmarkSync = (() => {
   const asPlainObject = v =>
     (v && typeof v === "object" && !Array.isArray(v) ? v : {});
 
-  // 対象フォルダ（checkedIds）直下のブックマークを集める。
-  // 同じURLが複数の対象フォルダにあっても、最初に見つかった分類だけを使う。
+  // 全プリセットの対象フォルダ直下のブックマークを集める。
+  // 同じURLが複数のフォルダにあれば、取得は1件にまとめつつ所属をすべて残す。
   function collectSources(tree, checkedIds) {
     const checked = checkedIds instanceof Set
       ? checkedIds
@@ -123,20 +124,36 @@ globalThis.BookmarkSync = (() => {
       flattenFolders(folderTreeFromTree(tree)).map(f => [f.id, f.category])
     );
     const sources = [];
-    const seenUrls = new Set();
+    const byUrl = new Map();
     walkTree(tree, node => {
       if (!checked.has(node.id) || !Array.isArray(node.children)) return;
       for (const child of node.children) {
-        if (!child.url || seenUrls.has(child.url)) continue;
-        seenUrls.add(child.url);
-        sources.push({
+        if (!child.url) continue;
+        const category = categories.get(node.id) || "(直下)";
+        const existing = byUrl.get(child.url);
+        if (existing) {
+          if (!existing.categoryFolderIds.includes(node.id)) {
+            existing.categoryFolderIds.push(node.id);
+          }
+          if (!existing.categories.includes(category)) existing.categories.push(category);
+          if (child.title && !existing.titles.includes(child.title)) {
+            existing.titles.push(child.title);
+          }
+          continue;
+        }
+        const source = {
           bookmarkId: child.id,
           categoryFolderId: node.id,
-          category: categories.get(node.id) || "(直下)",
+          categoryFolderIds: [node.id],
+          category,
+          categories: [category],
           title: child.title || "",
+          titles: child.title ? [child.title] : [],
           url: child.url,
           type: classify(child.url)
-        });
+        };
+        byUrl.set(child.url, source);
+        sources.push(source);
       }
     });
     return sources;
@@ -159,7 +176,12 @@ globalThis.BookmarkSync = (() => {
       const channelId = directChannelId(source.url) || channelIds[source.url];
       if (!channelId) continue;
       if (!categoriesByChannel.has(channelId)) {
-        categoriesByChannel.set(channelId, new Set([source.category]));
+        categoriesByChannel.set(channelId, new Set());
+      }
+      const categories = categoriesByChannel.get(channelId);
+      for (const category of Array.isArray(source.categories) && source.categories.length
+        ? source.categories : [source.category]) {
+        if (category) categories.add(category);
       }
     }
     let changed = false;
@@ -217,6 +239,86 @@ globalThis.BookmarkSync = (() => {
     return { folderName, rootCount: roots.length, folderCount: existing.length };
   }
 
+  const MAX_PRESETS = 50;
+  function normalizePresetTypes(value) {
+    const types = asPlainObject(value);
+    const normalized = {
+      video: Boolean(types.video),
+      shorts: Boolean(types.shorts),
+      web: Boolean(types.web)
+    };
+    if (!normalized.video && !normalized.shorts && !normalized.web) {
+      normalized.video = true;
+      normalized.web = true;
+    }
+    return normalized;
+  }
+  function normalizePresets(value, legacyFolderIds = [], includeShorts = false) {
+    if (!Array.isArray(value)) {
+      return [{
+        id: "preset-1",
+        name: "プリセット1",
+        folderIds: [...new Set(asIdArray(legacyFolderIds))],
+        types: { video: true, shorts: Boolean(includeShorts), web: true },
+        includeRegistered: true
+      }];
+    }
+    const seen = new Set();
+    const presets = [];
+    for (const raw of value.slice(0, MAX_PRESETS)) {
+      const preset = asPlainObject(raw);
+      let id = typeof preset.id === "string" ? preset.id.trim().slice(0, 128) : "";
+      if (!id || id === "__all__" || seen.has(id)) {
+        id = `preset-${presets.length + 1}`;
+        while (seen.has(id)) id = `${id}-2`;
+      }
+      seen.add(id);
+      const name = typeof preset.name === "string" && preset.name.trim()
+        ? preset.name.trim().slice(0, 80)
+        : `プリセット${presets.length + 1}`;
+      presets.push({
+        id,
+        name,
+        folderIds: [...new Set(asIdArray(preset.folderIds))].slice(0, 5000),
+        types: normalizePresetTypes(preset.types),
+        includeRegistered: Boolean(preset.includeRegistered)
+      });
+    }
+    return presets;
+  }
+  function normalizeSelectedPresetId(value, presets) {
+    if (!presets.length) return "";
+    if (value === "__all__" && presets.length >= 2) return "__all__";
+    return presets.some(preset => preset.id === value) ? value : presets[0].id;
+  }
+  // プリセットごとの対象フォルダを解決する。新しく作られた子フォルダは、
+  // 親フォルダが対象になっているプリセットへだけ自動で加える。
+  function resolvePresets(tree, stored) {
+    stored = asPlainObject(stored);
+    const legacy = resolveCheckedIds(tree, stored);
+    const presets = normalizePresets(
+      stored.presets, [...legacy.checked], stored.includeShorts);
+    const known = Array.isArray(stored.knownFolderIds)
+      ? new Set(asIdArray(stored.knownFolderIds)) : null;
+    for (const preset of presets) {
+      const checked = new Set(preset.folderIds);
+      if (known) {
+        for (const folder of legacy.flat) {
+          if (!known.has(folder.id) && folder.parentId && checked.has(folder.parentId)) {
+            checked.add(folder.id);
+          }
+        }
+      }
+      preset.folderIds = [...checked];
+    }
+    return {
+      ...legacy,
+      presets,
+      selectedPresetId: normalizeSelectedPresetId(stored.selectedPresetId, presets),
+      checked: new Set(presets.flatMap(preset => preset.folderIds))
+    };
+  }
+
   // 同期同士が重なると、古い読み取り結果で対象フォルダ設定を上書きし得るため直列化する。
   // 画面とバックグラウンドの間でも効くよう、使える環境ではWeb Locksを使う。
   let syncChain = Promise.resolve();
@@ -243,10 +345,11 @@ globalThis.BookmarkSync = (() => {
   async function syncBookmarksInner(reason = "manual") {
     const stored = await chrome.storage.local.get([
       "bookmarkSources", "targetFolderId", "targetFolderName",
-      "targetFolderIds", "knownFolderIds", "queue", "channelIds"
+      "targetFolderIds", "knownFolderIds", "queue", "channelIds",
+      "presets", "selectedPresetId", "includeShorts"
     ]);
     const tree = await chrome.bookmarks.getTree();
-    const { flat, checked } = resolveCheckedIds(tree, stored);
+    const { flat, checked, presets, selectedPresetId } = resolvePresets(tree, stored);
     const sources = collectSources(tree, checked);
     const previousSources = (Array.isArray(stored.bookmarkSources)
       ? stored.bookmarkSources : [])
@@ -257,8 +360,28 @@ globalThis.BookmarkSync = (() => {
     const removedCount = [...previousUrls].filter(url => !currentUrls.has(url)).length;
 
     const counts = {};
-    for (const s of sources) counts[s.category] = (counts[s.category] || 0) + 1;
+    for (const source of sources) {
+      for (const category of source.categories || [source.category]) {
+        counts[category] = (counts[category] || 0) + 1;
+      }
+    }
     const { folderName, rootCount, folderCount } = summarizeChecked(flat, checked);
+    const presetSummaries = {};
+    for (const preset of presets) {
+      const presetChecked = new Set(preset.folderIds);
+      const folderSummary = summarizeChecked(flat, presetChecked);
+      const presetSources = sources.filter(source =>
+        (source.categoryFolderIds || [source.categoryFolderId])
+          .some(id => presetChecked.has(id)));
+      presetSummaries[preset.id] = {
+        ...folderSummary,
+        folderFound: folderSummary.folderCount > 0,
+        total: presetSources.length,
+        youtubeTotal: presetSources.filter(source =>
+          source.type !== "non_youtube" && source.type !== "invalid").length,
+        webTotal: presetSources.filter(source => source.type === "non_youtube").length
+      };
+    }
     const summary = {
       folderFound: folderCount > 0,
       folderName,
@@ -269,6 +392,7 @@ globalThis.BookmarkSync = (() => {
       youtubeTotal: sources.filter(s => s.type !== "non_youtube" && s.type !== "invalid").length,
       webTotal: sources.filter(s => s.type === "non_youtube").length,
       counts,
+      presetSummaries,
       addedCount: added.length,
       addedTitles: added.slice(0, 20).map(s => s.title),
       removedCount,
@@ -279,16 +403,18 @@ globalThis.BookmarkSync = (() => {
     const toSave = {
       bookmarkSources: sources,
       bookmarkSync: summary,
+      presets,
+      selectedPresetId,
+      // 旧版へ戻した場合にも対象が分かるよう、全プリセットの和集合を残す。
       targetFolderIds: [...checked],
-      knownFolderIds: flat.map(f => f.id)
+      knownFolderIds: flat.map(f => f.id),
+      includeShorts: presets.some(preset => preset.types.shorts)
     };
-    // 旧方式のキーも代表フォルダとして残しておく（互換用）
     const firstRoot = flat.find(f => checked.has(f.id) && (!f.parentId || !checked.has(f.parentId)));
     if (firstRoot) {
       toSave.targetFolderId = firstRoot.id;
       toSave.targetFolderName = firstRoot.title;
     } else {
-      // 全解除時は旧キーも消す（書き出し・復元で復活させない）
       toSave.targetFolderId = "";
       toSave.targetFolderName = "";
     }
@@ -300,40 +426,58 @@ globalThis.BookmarkSync = (() => {
       asPlainObject(fresh.channelIds));
     if (remapped.changed) toSave.queue = remapped.queue;
     await chrome.storage.local.set(toSave);
-    return { sources, summary };
+    return { sources, summary, presets, selectedPresetId };
   }
 
   function syncBookmarks(reason = "manual") {
     return withSyncLock(() => withStorageWriteLock(() => syncBookmarksInner(reason)));
   }
 
-  // ダイアログ表示用に、フォルダ木と現在の対象集合を返す
-  async function getFolderSelection() {
-    let stored = await chrome.storage.local.get(["targetFolderIds", "knownFolderIds"]);
-    if (!Array.isArray(stored.targetFolderIds)) {
-      await syncBookmarks("migrate-target-folders");
-      stored = await chrome.storage.local.get(["targetFolderIds", "knownFolderIds"]);
+  // ダイアログ表示用に、フォルダ木と指定プリセットの対象集合を返す
+  async function getFolderSelection(presetId = "") {
+    let stored = await chrome.storage.local.get([
+      "presets", "selectedPresetId", "targetFolderIds", "knownFolderIds", "includeShorts"
+    ]);
+    if (!Array.isArray(stored.presets)) {
+      await syncBookmarks("migrate-presets");
+      stored = await chrome.storage.local.get([
+        "presets", "selectedPresetId", "targetFolderIds", "knownFolderIds", "includeShorts"
+      ]);
     }
+    const presets = normalizePresets(
+      stored.presets, asIdArray(stored.targetFolderIds), stored.includeShorts);
+    const targetId = presetId || normalizeSelectedPresetId(stored.selectedPresetId, presets);
+    const preset = presets.find(item => item.id === targetId);
+    if (!preset) throw new Error("編集するプリセットが見つかりません");
     const tree = await chrome.bookmarks.getTree();
     return {
       roots: folderTreeFromTree(tree),
-      checkedIds: asIdArray(stored.targetFolderIds)
+      checkedIds: [...preset.folderIds],
+      presetId: preset.id
     };
   }
 
-  function setTargetFolders(folderIds) {
+  function setTargetFolders(folderIds, presetId = "") {
     // 設定の書き込みと同期の間へ別同期が割り込まないよう、まとめて直列化する
     return withSyncLock(() => withStorageWriteLock(async () => {
+      const stored = await chrome.storage.local.get([
+        "presets", "selectedPresetId", "targetFolderIds", "knownFolderIds",
+        "targetFolderId", "targetFolderName", "includeShorts"
+      ]);
       const tree = await chrome.bookmarks.getTree();
-      const flat = flattenFolders(folderTreeFromTree(tree));
+      const resolved = resolvePresets(tree, stored);
+      const targetId = presetId || resolved.selectedPresetId;
+      const preset = resolved.presets.find(item => item.id === targetId);
+      if (!preset) throw new Error("編集するプリセットが見つかりません");
+      preset.folderIds = [...new Set(asIdArray(folderIds))];
       await chrome.storage.local.set({
-        targetFolderIds: [...new Set(asIdArray(folderIds))],
-        knownFolderIds: flat.map(f => f.id)
+        presets: resolved.presets,
+        selectedPresetId: resolved.selectedPresetId,
+        knownFolderIds: resolved.flat.map(f => f.id)
       });
       return syncBookmarksInner("target-folders-changed");
     }));
   }
-
 
   return {
     subtreeIds,

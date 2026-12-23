@@ -65,41 +65,40 @@
     "UIを隠す": "Hide UI", "UIを表示": "Show UI",
     "ダークモード": "Dark mode", "ライトモード": "Light mode",
     "作業再開": "Skip and continue", "作業停止": "Stop",
-    "対象フォルダのチャンネル・サイトの新着を未確認に並べます。チェックを残したものだけを開き、表示中の全件を確認済みにします。ショート動画は設定で含めることもできます。":
-      "New videos and articles from the channels and websites in your bookmark folders are displayed as unreviewed. Only items left checked will be opened, and all displayed items will be marked as reviewed. To include YouTube Shorts, turn on “Include YouTube Shorts” below.",
+    "対象フォルダの新着を未確認に並べます。チェックしたものだけを開き、保留を除く表示中は全て確認済みにします。ショート動画の含否はプリセットごとに選べます。":
+      "New content from your bookmark folders appears as unreviewed. Only checked items are opened, but all displayed items except held ones are marked as reviewed. You can include or exclude YouTube Shorts for each preset.",
     "はじめに、対象フォルダを選んでください。": "First, choose a bookmark folder.",
-    "チェックしたいYouTubeチャンネルやWebサイトのブックマークが入ったフォルダを選ぶと、新着チェックの対象になります。":
-      "Choose a bookmark folder containing the YouTube channels and websites you want to check.",
-    "フォルダがまだない場合は、ブックマークにフォルダを作り、チャンネルの動画一覧ページやサイトをブックマークしてから「対象フォルダを選ぶ」で指定してください。初回の新着チェックでは、YouTubeは最新15件までの範囲で過去1ヶ月分、Webサイトは過去1ヶ月分の記事が未確認に入ります。":
-      "If you don’t have a folder yet, create one in your bookmarks and add the YouTube channel pages or websites you want to monitor. Then select it using “Choose bookmark folder”. Your first check adds videos and articles from the past month. For YouTube, this is limited to the 15 latest videos per channel.",
+    "YouTubeチャンネルやWebサイトをブックマークしたフォルダを選んでください。フォルダがない場合は先に作成してください。":
+      "Choose a bookmark folder containing YouTube channels or websites. Create one first if needed.",
+    "初回は過去1ヶ月分（YouTubeは最新15件まで）が未確認に入ります。":
+      "The first check adds content from the past month to unreviewed (YouTube: up to the latest 15 videos per channel).",
     "対象フォルダを選ぶ": "Choose bookmark folder",
     "対象フォルダ": "Bookmark folders",
     "登録チャンネルCSVを取り込む": "Import channel subscriptions (CSV)",
     "登録チャンネルの巡回を解除": "Stop monitoring channels",
-    "フォルダはIDで追跡するので、名前を変更したり移動したりしても同期が続きます。":
-      "Folders are tracked by ID, so sync continues even if you rename or move them.",
+    "フォルダ名を変更・移動しても同期は続きます。":
+      "Sync continues even if you rename or move a folder.",
     "読み直す": "Refresh bookmarks",
     "過去の動画を追加": "Add older videos",
     "対象サイトへのアクセスを許可": "Allow site access",
     "フィードURLを指定": "Specify feed URLs",
-    "自動発見できないWebサイトだけ、RSS/AtomフィードのURLを直接指定できます。入力したURLが自動発見より優先され、空欄にすると指定が解除されます。別ドメインのフィードは、保存後に「対象サイトへのアクセスを許可」で許可してください。":
-      "For websites whose feed cannot be found automatically, enter the RSS/Atom feed URL directly. A specified URL takes priority over automatic discovery, and clearing it removes the specification. For a feed on another domain, save it, then allow access with “Allow site access”.",
+    "「候補を探す」か、RSS/Atom URLを直接指定できます。指定URLが優先され、空欄で解除されます。別ドメインは保存後にアクセス許可が必要です。":
+      "Use “Find candidates” or enter an RSS/Atom URL directly. A URL set here takes priority; clear the field to remove it. For a different domain, allow access after saving.",
     "保存": "Save",
     "アクセス許可が必要です": "Access permission needed",
-    "次のサイトは、アクセス許可がないため取得できませんでした。「許可する」を押すとChromeの確認が出ます。許可すると新着チェックをもう一度実行します。":
-      "The following sites could not be fetched because access has not been allowed. Press “Allow” to see Chrome’s confirmation. After you allow access, the check will run again.",
+    "次のサイトはアクセス許可がなく取得できませんでした。許可すると新着チェックを再実行します。":
+      "The following sites couldn’t be fetched because access isn’t allowed. Once you allow access, the check for new content will run again.",
     "許可する": "Allow",
     "後で": "Later",
-    "対象フォルダ内にWebサイトがありません。": "There are no websites in the bookmark folders.",
-    "対象フォルダへWebサイトのブックマークを入れてから、もう一度開いてください。":
-      "Add website bookmarks to a bookmark folder, then open this again.",
+    "選択中プリセットの範囲にWebサイトがありません。": "The selected preset has no websites.",
+    "プリセットの種別と対象フォルダを確認してください。":
+      "Check its content types and bookmark folders.",
     "URLの形式が正しくありません": "The URL format is not valid",
     "http:// または https:// で始まるURLを入力してください": "Enter a URL starting with http:// or https://",
     "ユーザー名・パスワード入りのURLは指定できません": "URLs containing a username or password cannot be specified",
     "手動指定フィードが空でした": "The specified feed was empty",
     "手動指定フィードの取得に失敗しました（「対象サイトへのアクセスを許可」を押してから再チェックしてください）":
       "Failed to fetch the specified feed (press “Allow site access”, then check again)",
-    "ショート動画も含める": "Include YouTube Shorts",
     "ショート": "Shorts",
     "ブックマーク未同期": "Bookmarks not synced yet",
     "記録と表示": "Records & display",
@@ -125,8 +124,8 @@
       "Overwrite the extension folder you are currently using.",
     "chrome://extensions で再読み込みします。":
       "Reload the extension in chrome://extensions.",
-    "フォルダを削除したり、別フォルダとして読み直したりしないでください。拡張機能IDが変わり、記録が引き継がれない場合があります。":
-      "Don’t delete the folder or load it again as a different folder. The extension ID would change, and your records might not carry over.",
+    "フォルダ削除・別フォルダ読み直しはしないでください（記録が引き継がれない場合があります）。":
+      "Don’t delete the folder or reload the extension from a different folder (your records might not carry over).",
     "ボタンを押したときだけGitHubへ問い合わせます。ブックマークや記録は送りません。":
       "GitHub is contacted only when you press this button. Your bookmarks and records are not sent.",
     "更新をダウンロード": "Download update",
@@ -182,20 +181,19 @@
     "未確認のYouTube動画はありません": "No unreviewed YouTube videos",
     "未確認のWeb記事はありません": "No unreviewed web articles",
     "「クリア」で種別の絞り込みを解除できます。": "Use “Clear” to remove the type filter.",
-    "「記録を書き出す」で保存したファイルから、未確認・確認済み・既知記録・対象フォルダ設定を復元します。":
-      "Restore unreviewed items, reviewed items, known records, and bookmark-folder settings from an exported file.",
-    "今の記録と統合する（確認済みを優先し、どちらかにある記録は残します）":
-      "Merge with current records (reviewed items take priority; records on either side are kept)",
+    "保存した記録ファイルから復元します。": "Restore from a saved records file.",
+    "今の記録と統合する（確認済み優先、片側だけの記録も残ります）":
+      "Merge with current records (reviewed status takes priority; records found in only one are also kept)",
     "ファイルの記録で置き換える（今の記録は消えます）":
       "Replace with the file’s records (current records will be deleted)",
     "キャンセル": "Cancel",
     "復元する": "Restore",
-    "チェックしたフォルダが新着チェックの対象になります。親フォルダにチェックを入れると子フォルダにも入ります。チェックを外したフォルダは次回から対象外になります（すでにある未確認は残ります）。":
-      "Selected folders are included in checks for new content. Selecting a parent folder also selects its subfolders. Unselected folders are excluded starting with the next check (existing unreviewed items remain).",
+    "チェックしたフォルダ（子フォルダ含む）が対象です。外すと次回から対象外になります（未確認は残ります）。":
+      "Selected folders (including subfolders) are included. Clearing a checkbox excludes that folder starting with the next check (unreviewed items remain).",
     "フォルダ名で絞り込む": "Filter by folder name",
     "決定": "OK",
-    "選んだチャンネルの過去動画を未確認に追加します。公開日は概算です。ショート動画は「ショート動画も含める」設定によります。":
-      "Add older videos from the selected channels as unreviewed. Publish dates are approximate. Whether YouTube Shorts are included depends on the “Include YouTube Shorts” setting.",
+    "選択中プリセットのチャンネルから過去動画を追加します（公開日は概算、種別はプリセット設定に従います）。Web記事はここでは追加できません。":
+      "Add older videos from channels in the selected preset (publish dates are approximate; video types follow the preset). Web articles cannot be added here.",
     "チャンネル名・分類で絞り込む": "Filter by channel or category",
     "期間": "Period",
     "過去1ヶ月": "Past month", "過去3ヶ月": "Past 3 months",
@@ -229,7 +227,6 @@
     "記録を統合して復元しました": "Records merged and restored",
     "登録チャンネルCSVとして読めませんでした（チャンネルIDが見つかりません）":
       "Could not read the channel subscriptions CSV (no channel IDs found)",
-    "対象のブックマークがありません": "No bookmarks to check",
     "対象のWebサイトがありません。先にブックマークを同期してください":
       "No websites to check. Sync bookmarks first.",
     "Webサイトへのアクセスは許可されませんでした": "Access to websites was not allowed",
@@ -276,6 +273,70 @@
     "フィードURLは指定されていません": "No feed URLs are specified",
     "取得失敗の詳細": "Fetch failure details",
     "最新記事が90日以上前のフィードです": "The feed’s latest article is over 90 days old",
+    "プリセット": "Preset",
+    "プリセットなし": "No presets",
+    "プリセットを管理": "Manage presets",
+    "プリセットを作成": "Create preset",
+    "＋ プリセットを作成": "+ Create preset",
+    "プリセット名": "Preset name",
+    "通常動画": "Regular videos",
+    "ショート動画": "YouTube Shorts",
+    "登録チャンネルCSV": "Monitored channels (CSV)",
+    "登録チャンネルCSVも含める": "Include monitored channels (CSV)",
+    "登録チャンネルCSVを含む": "Includes monitored channels (CSV)",
+    "編集": "Edit",
+    "上へ": "Move up",
+    "下へ": "Move down",
+    "複製": "Duplicate",
+    "削除": "Delete",
+    "プリセットごとに、対象フォルダ・種別・登録チャンネルCSVの含否を選べます。2つ以上で「全て」が表示されます。":
+      "Choose each preset’s bookmark folders, content types, and whether to include monitored channels (CSV). “All” appears when there are two or more presets.",
+    "重なる動画・記事は、どれかで確認済みにすると全て確認済みになります。":
+      "Reviewing a video or article in one preset marks it as reviewed in all presets that include it.",
+    "YouTubeは「過去の動画を追加」で「確認済みの動画も含める」を選ぶと戻せます。Web記事を未確認へ戻す機能はありません。フィードから外れた記事は再取得できません。":
+      "To return YouTube videos to unreviewed, select “Include reviewed videos” in “Add older videos”. Web articles cannot be marked as unreviewed again, and articles no longer in the feed cannot be fetched again.",
+    "プリセットがありません。": "There are no presets.",
+    "未確認・確認済み記録は消えていません。":
+      "Your unreviewed and reviewed records have not been deleted.",
+    "プリセットがありません": "No presets",
+    "「プリセットを管理」からプリセットを作成してください。未確認・確認済み記録は消えていません。":
+      "Create a preset from “Manage presets”. Your unreviewed and reviewed records have not been deleted.",
+    "「対象フォルダ」ボタンから、このプリセットでチェックしたいチャンネル・サイトのブックマークが入ったフォルダを選んでください。":
+      "Use the “Bookmark folders” button to choose folders containing the channels or websites you want this preset to check.",
+    "全プリセットの対象を表示中": "Showing content from all presets",
+    "「全て」表示中は対象フォルダを変更できません。編集するプリセットを選んでください。":
+      "Bookmark folders cannot be changed while “All” is shown. Choose the preset you want to edit.",
+    "プリセットを作成すると、対象フォルダを選べるようになります。":
+      "Create a preset to choose bookmark folders.",
+    "新着チェックの結果はここに表示されます。": "New content check results appear here.",
+    "現在": "Currently",
+    "。CSVを取り込むと置き換わり、新規チャンネルだけ初回扱いになります。解除しても未確認・確認済みは消えません。":
+      ". Importing a CSV replaces them; only newly added channels follow first-check rules. Stopping monitoring does not delete unreviewed or reviewed records.",
+    "候補を探す": "Find candidates",
+    "候補を探しています…": "Finding candidates…",
+    "ページ内リンクと、よくあるフィード用パスを確認しています":
+      "Checking links on the page and common feed paths",
+    "フィードとして読める候補は見つかりませんでした":
+      "No readable feed candidates were found",
+    "候補を選ぶと入力欄へ入ります（保存で反映）":
+      "Select a candidate to enter it in the input field (save to apply)",
+    "候補を選ぶと入力欄へ入ります（保存で反映）。未確認候補はアクセス許可がなく中身未確認です":
+      "Select a candidate to enter it in the input field (save to apply). Unverified candidates couldn’t be checked because site access isn’t allowed.",
+    "未確認の候補": "Unverified candidate",
+    "入力欄へ入れました。「保存」を押すと反映されます。":
+      "Added to the input field. Press “Save” to apply it.",
+    "目的の候補がない場合は「サイト名 RSS」などで検索し、公式フィードURLを入力してください。":
+      "If the candidate you want is not listed, search for the site name plus “RSS” and enter the official feed URL.",
+    "フィード名なし": "Untitled feed",
+    "最新記事の日付なし": "Latest article date unavailable",
+    "編集するプリセットが見つかりません": "The preset to edit was not found",
+    "編集するプリセットを選んでください": "Choose a preset to edit",
+    "プリセット名を入力してください": "Enter a preset name",
+    "種別を1つ以上選んでください": "Choose at least one type",
+    "プリセットを保存中です": "Saving the preset",
+    "選択中プリセットの範囲に対象がありません": "The selected preset has nothing to check",
+    "プリセットがありません。「プリセットを管理」から作成してください":
+      "There are no presets. Create one from “Manage presets”.",
   };
 
   const plural = (n, one, many) => `${n} ${Number(n) === 1 ? one : many}`;
@@ -367,6 +428,11 @@
       return `${head}: added ${plural(added, "item", "items")}` +
         (m[4] ? ` / ${plural(m[4], "source", "sources")} failed to fetch (will retry on the next check)` : "");
     }
+    m = text.match(/^同期済み: YouTube (\d+)件・Web (\d+)件(?:／(.+))?$/);
+    if (m) {
+      return `Synced: YouTube ${m[1]}, Web ${m[2]}` +
+        (m[3] ? ` / ${normalizeDateTimeText(m[3])}` : "");
+    }
     m = text.match(/^対象「(.+)」同期済み: YouTube (\d+)件・Web (\d+)件(?:／追加 (\d+)件)?(?:／削除 (\d+)件)?(?:／(.+))?$/);
     if (m) {
       return `Bookmarks synced for “${translateFolderSummary(m[1])}”: YouTube ${m[2]}, Web ${m[3]}` +
@@ -399,6 +465,13 @@
     return null;
   }
   const PATTERNS = [
+    [/^プリセット：(.+)$/, m => `Preset: ${m[1] === "全て" ? "All" : m[1] === "プリセットなし" ? "No preset" : m[1]}`],
+    [/^未確認 (\d+)件／確認済み (\d+)件／既知記録 (\d+)件／プリセット (\d+)件／対象フォルダ (\d+)件／登録チャンネル (\d+)件$/,
+      m => `Unreviewed ${m[1]} / Reviewed ${m[2]} / Known records ${m[3]} / ${plural(m[4], "Preset", "Presets")} / ${plural(m[5], "Bookmark folder", "Bookmark folders")} / ${plural(m[6], "Monitored channel", "Monitored channels")}`],
+    [/^統合する場合、プリセット上限により(\d+)件は統合されません$/,
+      m => `If you merge, ${plural(m[1], "preset", "presets")} will be left out due to the preset limit`],
+    [/^登録チャンネルCSVとして読めませんでした（チャンネルIDが見つかりません）$/,
+      "Could not read the channel subscriptions CSV (no channel IDs found)"],
     [/^GitHubへの問い合わせに失敗しました（HTTP (\d+)）。$/, "The request to GitHub failed (HTTP $1)."],
     [/^チェックした内容を開いて、この(\d+)件を確認済みにする$/, m => Number(m[1]) === 1 ? "Open checked items and mark this 1 item as reviewed" : `Open checked items and mark these ${m[1]} items as reviewed`],
     [/^未確認(\d+)件中(\d+)件$/, "$2 of $1 unreviewed"],
@@ -487,6 +560,7 @@
     [/^対象フォルダを決定できませんでした: (.+)$/, "Could not save bookmark folders: $1"],
     [/^対象フォルダを変更しました（(.+)／YouTube (\d+)件・Web (\d+)件）$/,
       m => `Bookmark folders changed (${translateFolderSummary(m[1])} / YouTube ${m[2]}, Web ${m[3]})`],
+    [/^ブックマークを同期しました（YouTube (\d+)件・Web (\d+)件）$/, "Bookmarks synced (YouTube $1, Web $2)"],
     [/^ブックマークを同期しました（YouTube (\d+)件）$/, m => `Bookmarks synced (YouTube ${plural(m[1], "source", "sources")})`],
     [/^アクセス許可を要求できませんでした: (.+)$/, "Could not request access permission: $1"],
     [/^アクセス許可を確認しました（対象オリジン (\d+)件）$/, m => `Site access confirmed (${plural(m[1], "origin", "origins")})`],
@@ -517,6 +591,35 @@
     [/^YouTube確認 (.+)$/, "YouTube check $1"],
     [/^(.+): http\/https以外のURLのため取得できません$/,
       "$1: Cannot be fetched because the URL is not http/https"],
+
+    [/^プリセット「(.+)」の対象フォルダ$/, "Bookmark folders for preset “$1”"],
+    [/^プリセット「(.+)」を削除しますか？\n未確認カードや確認済み記録は削除されません。$/,
+      "Delete preset “$1”?\nUnreviewed cards and reviewed records will not be deleted."],
+    [/^対象フォルダ (\d+)件／(.+)$/, m => {
+      const parts = m[2].split("／");
+      const types = parts[0].split("・").map(type => DICT[type] || type).join(" · ");
+      const suffix = parts.slice(1).map(part => DICT[part] || part).join(" / ");
+      return `${plural(m[1], "bookmark folder", "bookmark folders")} / ${types}` +
+        (suffix ? ` / ${suffix}` : "");
+    }],
+    [/^(\d+)件$/, m => plural(m[1], "channel", "channels")],
+    [/^対象フォルダ (\d+)件$/, m => plural(m[1], "bookmark folder", "bookmark folders")],
+    [/^プリセットを保存できませんでした: (.+)$/, "Could not save the preset: $1"],
+    [/^プリセットを切り替えられませんでした: (.+)$/, "Could not switch presets: $1"],
+    [/^候補を探せませんでした: (.+)$/, "Could not find candidates: $1"],
+    [/^最新記事 (\d{4})[-/](\d{2})[-/](\d{2})／(\d+)件／(.+)$/,
+      m => `Latest article ${m[1]}-${m[2]}-${m[3]} / ${plural(m[4], "item", "items")} / ${m[5]}`],
+    [/^最新記事の日付なし／(\d+)件／(.+)$/,
+      m => `Latest article date unavailable / ${plural(m[1], "item", "items")} / ${m[2]}`],
+    [/^未確認の候補／(.+)$/, "Unverified candidate / $1"],
+    [/^対象フォルダを変更しました（YouTube (\d+)件・Web (\d+)件）$/,
+      "Bookmark folders changed (YouTube $1, Web $2)"],
+    [/^未確認 (\d+)件／確認済み (\d+)件／既知記録 (\d+)件／プリセット (\d+)件／対象フォルダ (\d+)件／登録チャンネル (\d+)件$/,
+      m => `Unreviewed ${m[1]} / Reviewed ${m[2]} / Known records ${m[3]} / ${plural(m[4], "preset", "presets")} / ${plural(m[5], "bookmark folder", "bookmark folders")} / ${plural(m[6], "monitored channel", "monitored channels")}`],
+    [/^RSSフィードが見つかりませんでした（(.+)）。「フィードURLを指定」から候補を探せます$/,
+      m => `RSS feed not found (${translateKnownMessage(m[1])}). You can find candidates from “Specify feed URLs”.`],
+    [/^RSSフィードが見つかりませんでした。「フィードURLを指定」から候補を探せます$/,
+      "RSS feed not found. You can find candidates from “Specify feed URLs”."],
     [/^(.+): (URLの形式が正しくありません|http:\/\/ または https:\/\/ で始まるURLを入力してください|ユーザー名・パスワード入りのURLは指定できません)$/,
       m => `${m[1]}: ${DICT[m[2]] || m[2]}`],
   ];
@@ -586,9 +689,9 @@
   // 利用者データ（タイトル・チャンネル名・フォルダ名）は変換しない。
   // 合成ラベルだけは例外として変換する。
   // 過去の動画を追加の行は、チャンネル名だけを除外し「○○頃まで取得済み」等の注記は変換する。
-  const SKIP_SELECTOR = ".title,.channel-name,.folder-name,.backfill-channel-name,.backfill-category-name,.feed-site-name,.feed-site-category,.feed-site-url,.permission-site-name,.permission-origin,.channel-filter-option,.app-update-notes,#toggleLanguage";
+  const SKIP_SELECTOR = ".title,.channel-name,.folder-name,.backfill-channel-name,.backfill-category-name,.feed-site-name,.feed-site-category,.feed-site-url,.permission-site-name,.permission-origin,.channel-filter-option,.preset-menu-name,#presetMenuLabel,.preset-name-input,.feed-candidate-title,.app-update-notes,#toggleLanguage";
   // 利用者データ断片を含む複合メッセージは、全体パターンだけで変換し断片置換しない
-  const NO_FRAGMENT_SELECTOR = ".status-message,#bookmarkStatus,#checkErrors,#feedUrlDialogError,#folderDialogError,#backfillResult,#restoreSummary";
+  const NO_FRAGMENT_SELECTOR = ".status-message,#bookmarkStatus,#checkStatus,#checkErrors,#feedUrlDialogError,#folderDialogError,#backfillResult,#restoreSummary,#presetDialogError,#subscriptionsDialogError,.feed-candidate-status,.feed-candidate-meta";
   function isSkipped(node) {
     const el = node.nodeType === 1 ? node : node.parentElement;
     return !el || el.closest(SKIP_SELECTOR) || el.closest("script,style");
@@ -693,7 +796,6 @@
       // 英語表示の日付は YYYY-MM-DD にそろえる（警告文・日時表示と同じ形式）
       return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : s.replaceAll("-", "/");
     },
-    _dict: DICT, _patterns: PATTERNS,
   };
 
   // 別タブで言語を切り替えたら、このタブにも反映する

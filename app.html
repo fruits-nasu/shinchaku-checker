@@ -276,10 +276,6 @@
   .panel-folder>:nth-child(3){margin-top:9px;padding-top:0}
   .panel-folder>:nth-child(4){margin-top:auto;padding-top:9px}
   /* フィードURL指定はボタン行とShorts設定の間。ステータス文は下寄せのまま */
-  .panel-check>.feed-url-row:nth-child(3){margin-top:7px;padding-top:0}
-  .panel-check>label.check-label:nth-child(4){margin-top:6px;padding-top:0}
-  .panel-check>:nth-child(5){margin-top:auto;padding-top:9px}
-  .feed-url-row button{padding:6px 12px;font-size:13px;border-radius:10px}
   dialog.dialog-box.feed-url-dialog{width:min(760px,94vw)}
   #feedUrlList{overflow:auto;border:1px solid var(--border);border-radius:16px;padding:8px;background:var(--surface-2);margin-top:10px}
   .feed-url-item{display:grid;grid-template-columns:minmax(190px,.85fr) minmax(240px,1.15fr);gap:8px 14px;align-items:center;padding:10px;border-radius:12px}
@@ -410,6 +406,63 @@
     body.density-list .item{grid-template-columns:112px minmax(0,1fr);column-gap:10px}
     body.density-list .thumb-wrap,body.density-list .thumb-wrap svg,body.density-list .thumb-wrap img{width:112px;height:63px}
   }
+
+  /* ---------- プリセット・CSV・フィード候補 ---------- */
+  .preset-menu-wrap{position:relative;flex:none}
+  #presetMenuButton{height:36px;display:inline-flex;align-items:center;gap:3px;padding:5px 9px 5px 11px;border-radius:10px;font-size:14px;font-weight:600}
+  #presetMenuLabel{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .preset-menu-chevron{font-size:11px;line-height:1;color:var(--muted)}
+  #presetMenu{position:fixed;z-index:90;min-width:190px;max-width:min(300px,92vw);max-height:min(420px,80vh);overflow:auto;padding:5px;border:1px solid var(--border);border-radius:13px;background:var(--surface);box-shadow:var(--shadow-lg)}
+  #presetMenu[hidden]{display:none}
+  .preset-menu-item{width:100%;display:flex;align-items:center;gap:7px;padding:8px 10px;border:0;border-radius:8px;background:transparent;text-align:left;font-size:13.5px}
+  .preset-menu-item:hover,.preset-menu-item:focus-visible{background:var(--surface-3)}
+  .preset-menu-check{width:15px;flex:none;text-align:center;color:var(--accent);font-weight:700}
+  .preset-menu-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .preset-menu-divider{height:1px;margin:5px 7px;background:var(--border)}
+  .panel-folder>:nth-child(3){margin-top:7px;padding-top:0}
+  .panel-folder>:nth-child(4){margin-top:7px;padding-top:0}
+  .panel-folder>:nth-child(5){margin-top:auto;padding-top:9px}
+  .panel-check>:nth-child(3){margin-top:7px;padding-top:0}
+  .panel-check #checkStatus{margin-top:auto;padding-top:9px}
+  .panel-check #checkErrors{margin-top:6px;padding-top:0}
+  #checkStatus{display:flex;align-items:flex-start;gap:8px}
+  #checkStatus::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--accent);flex:none;margin-top:7px}
+  #targetFolderNote[hidden]{display:none}
+  dialog.dialog-box.preset-dialog{width:min(760px,94vw)}
+  #presetList{flex:1 1 auto;min-height:0;overflow:auto;border:1px solid var(--border);border-radius:16px;padding:8px;background:var(--surface-2);margin-top:10px}
+  .preset-item{display:grid;grid-template-columns:minmax(150px,1fr) auto;gap:8px 12px;align-items:center;padding:10px;border-radius:12px}
+  .preset-item+.preset-item{border-top:1px solid var(--border)}
+  .preset-item.editing{background:var(--surface);box-shadow:var(--shadow-sm)}
+  .preset-name-input{width:100%;font:inherit;font-size:14.5px;font-weight:600;padding:8px 11px;border:1px solid var(--border);border-radius:10px;background:var(--surface);color:var(--text)}
+  .preset-meta{color:var(--muted);font-size:12.5px;line-height:1.5;margin-top:4px}
+  .preset-actions{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end}
+  .preset-actions button{padding:6px 10px;border-radius:9px;font-size:12.5px}
+  #createPreset{width:100%;margin-top:8px;padding:11px 14px;border:1px dashed var(--border);border-radius:12px;background:transparent;color:var(--muted);font-weight:600}
+  #createPreset:hover:not(:disabled),#createPreset:focus-visible{color:var(--text);background:var(--surface)}
+  #subscriptionsDialogError{margin-top:10px;color:var(--danger);font-size:13.5px;line-height:1.55;white-space:pre-line}
+  #subscriptionsDialogError:empty{display:none}
+  .preset-edit{grid-column:1/-1;display:flex;gap:12px;flex-wrap:wrap;align-items:center;padding-top:2px}
+  .preset-edit label{display:inline-flex;gap:6px;align-items:center;font-size:13.5px;cursor:pointer}
+  .preset-empty{padding:28px 16px;text-align:center;color:var(--muted);line-height:1.6}
+  #presetDialogError{margin-top:8px;color:var(--danger);font-size:13.5px;line-height:1.55;white-space:pre-line}
+  #presetDialogError:empty{display:none}
+  .preset-note{margin-top:10px}
+  .csv-dialog-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+  .csv-dialog-actions button{border-radius:10px;padding:9px 14px}
+  #registeredChannelsDialogCount{font-weight:700;color:var(--text)}
+  .feed-candidate-row{grid-column:1/-1;display:flex;flex-direction:column;gap:7px}
+  .feed-candidate-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .feed-candidate-button{padding:6px 11px;border-radius:9px;font-size:12.5px}
+  .feed-candidate-status{color:var(--muted);font-size:12.5px;line-height:1.5}
+  .feed-candidate-list{display:flex;flex-direction:column;gap:6px}
+  .feed-candidate{width:100%;text-align:left;white-space:normal;padding:8px 11px;border-radius:11px;background:var(--surface)}
+  .feed-candidate.selected{border-color:var(--accent);background:var(--danger-bg);box-shadow:inset 0 0 0 1px var(--accent)}
+  .feed-candidate.selected .feed-candidate-title::before{content:"✓ ";color:var(--accent)}
+  .feed-candidate-title{display:block;font-weight:600;font-size:13.5px;overflow-wrap:anywhere}
+  .feed-candidate-meta{display:block;color:var(--muted);font-size:12.5px;line-height:1.5;overflow-wrap:anywhere;margin-top:2px}
+  .feed-candidate-unverified{color:var(--muted);font-weight:600}
+  .feed-candidate-note{color:var(--muted);font-size:12.5px;line-height:1.55}
+  @media (max-width:760px){#presetMenuLabel{max-width:110px}.preset-item{grid-template-columns:1fr}.preset-actions{justify-content:flex-start}}
 </style>
 </head>
 <body>
@@ -421,6 +474,11 @@
       <button type="button" data-batch-size="30" aria-label="30件ずつ" disabled>30件</button>
       <button type="button" data-batch-size="50" aria-label="50件ずつ" disabled>50件</button>
     </div>
+    <div class="preset-menu-wrap">
+      <button id="presetMenuButton" type="button" aria-label="プリセット" aria-haspopup="menu" aria-controls="presetMenu" aria-expanded="false" disabled>
+        <span id="presetMenuLabel">プリセットなし</span><span class="preset-menu-chevron" aria-hidden="true">⌄</span>
+      </button>
+    </div>
     <button id="checkUpdatesTop" disabled>新着チェック</button>
     <button id="openBatch" class="primary" disabled>チェックした内容を開いて、この10件を確認済みにする</button>
     <div class="check-toggle-stack" role="group" aria-label="表示中のチェック操作">
@@ -430,14 +488,15 @@
     <button id="toggleUi" title="キーボードの H でも切り替えられます">UIを隠す</button>
   </div>
 </div>
+<div id="presetMenu" role="menu" hidden></div>
 <header id="controls"><div class="wrap">
   <div class="title-row">
     <h1>新着チェッカー</h1>
     <span class="title-actions"><button id="toggleLanguage" title="Language / 言語" disabled>English</button><button id="toggleTheme">ダークモード</button><button id="resumeWork" disabled>作業再開</button><button id="stopWork" disabled>作業停止</button></span>
   </div>
-  <p class="lede">対象フォルダのチャンネル・サイトの新着を未確認に並べます。チェックを残したものだけを開き、表示中の全件を確認済みにします。ショート動画は設定で含めることもできます。</p>
+  <p class="lede">対象フォルダの新着を未確認に並べます。チェックしたものだけを開き、保留を除く表示中は全て確認済みにします。ショート動画の含否はプリセットごとに選べます。</p>
   <div id="firstRunGuide" hidden>
-    <p class="muted"><strong>はじめに、対象フォルダを選んでください。</strong><br>チェックしたいYouTubeチャンネルやWebサイトのブックマークが入ったフォルダを選ぶと、新着チェックの対象になります。<br>フォルダがまだない場合は、ブックマークにフォルダを作り、チャンネルの動画一覧ページやサイトをブックマークしてから「対象フォルダを選ぶ」で指定してください。初回の新着チェックでは、YouTubeは最新15件までの範囲で過去1ヶ月分、Webサイトは過去1ヶ月分の記事が未確認に入ります。</p>
+    <p class="muted"><strong>はじめに、対象フォルダを選んでください。</strong><br>YouTubeチャンネルやWebサイトをブックマークしたフォルダを選んでください。フォルダがない場合は先に作成してください。<br>初回は過去1ヶ月分（YouTubeは最新15件まで）が未確認に入ります。</p>
     <button id="firstRunFolderButton" class="primary">対象フォルダを選ぶ</button>
   </div>
   <div class="panels">
@@ -448,25 +507,21 @@
         <span id="targetFolderSummary" class="muted">読み込み中…</span>
       </div>
       <div class="row subs-row">
-        <button id="importSubscriptions" disabled>登録チャンネルCSVを取り込む</button>
+        <button id="syncBookmarks" disabled>読み直す</button>
+        <button id="openSubscriptionsDialog" disabled>登録チャンネルCSV</button>
         <input id="subscriptionsFile" type="file" accept=".csv,text/csv" hidden>
-        <button id="clearSubscriptions" disabled>登録チャンネルの巡回を解除</button>
       </div>
-      <span class="muted note">フォルダはIDで追跡するので、名前を変更したり移動したりしても同期が続きます。</span>
+      <span id="bookmarkStatus" class="muted note">ブックマーク未同期</span>
+      <span id="targetFolderNote" class="muted note">フォルダ名を変更・移動しても同期は続きます。</span>
     </section>
     <section class="panel panel-check">
       <h2>新着チェック</h2>
       <div class="row">
-        <button id="syncBookmarks" disabled>読み直す</button>
-        <button id="checkUpdates" class="primary" disabled>新着チェック</button>
         <button id="openBackfillDialog" disabled>過去の動画を追加</button>
         <button id="allowWebAccess" disabled>対象サイトへのアクセスを許可</button>
-      </div>
-      <div class="row feed-url-row">
         <button id="openFeedUrlDialog" disabled>フィードURLを指定</button>
       </div>
-      <label class="check-label note"><input id="includeShorts" type="checkbox"> ショート動画も含める</label>
-      <span id="bookmarkStatus" class="muted note">ブックマーク未同期</span>
+      <span id="checkStatus" class="muted note">新着チェックの結果はここに表示されます。</span>
       <span id="checkErrors" class="muted note" hidden></span>
     </section>
     <section class="panel panel-record">
@@ -510,9 +565,9 @@
 <main id="list" tabindex="-1"></main>
 <dialog id="restoreDialog" class="dialog-box dialog-small">
   <h2>記録を復元する</h2>
-  <div class="muted">「記録を書き出す」で保存したファイルから、未確認・確認済み・既知記録・対象フォルダ設定を復元します。</div>
+  <div class="muted">保存した記録ファイルから復元します。</div>
   <div id="restoreSummary"></div>
-  <label class="restore-mode"><input type="radio" name="restoreMode" value="merge" checked> 今の記録と統合する（確認済みを優先し、どちらかにある記録は残します）</label>
+  <label class="restore-mode"><input type="radio" name="restoreMode" value="merge" checked> 今の記録と統合する（確認済み優先、片側だけの記録も残ります）</label>
   <label class="restore-mode"><input type="radio" name="restoreMode" value="replace"> ファイルの記録で置き換える（今の記録は消えます）</label>
   <div class="dialog-actions">
     <button id="restoreCancel">キャンセル</button>
@@ -521,7 +576,8 @@
 </dialog>
 <dialog id="folderDialog" class="dialog-box">
   <h2>対象フォルダ</h2>
-  <div class="muted">チェックしたフォルダが新着チェックの対象になります。親フォルダにチェックを入れると子フォルダにも入ります。チェックを外したフォルダは次回から対象外になります（すでにある未確認は残ります）。</div>
+  <div id="folderDialogPresetName" class="muted"></div>
+  <div class="muted">チェックしたフォルダ（子フォルダ含む）が対象です。外すと次回から対象外になります（未確認は残ります）。</div>
   <input id="folderSearch" type="search" placeholder="フォルダ名で絞り込む">
   <div id="folderDialogError" class="muted" role="alert"></div>
   <div id="folderTree"></div>
@@ -532,7 +588,7 @@
 </dialog>
 <dialog id="feedUrlDialog" class="dialog-box feed-url-dialog">
   <h2>フィードURLを指定</h2>
-  <div class="muted">自動発見できないWebサイトだけ、RSS/AtomフィードのURLを直接指定できます。入力したURLが自動発見より優先され、空欄にすると指定が解除されます。別ドメインのフィードは、保存後に「対象サイトへのアクセスを許可」で許可してください。</div>
+  <div class="muted">「候補を探す」か、RSS/Atom URLを直接指定できます。指定URLが優先され、空欄で解除されます。別ドメインは保存後にアクセス許可が必要です。</div>
   <div id="feedUrlList"></div>
   <div id="feedUrlDialogError" role="alert"></div>
   <div class="dialog-actions">
@@ -540,9 +596,32 @@
     <button id="feedUrlSave" class="primary">保存</button>
   </div>
 </dialog>
+
+<dialog id="presetDialog" class="dialog-box preset-dialog">
+  <h2>プリセットを管理</h2>
+  <div class="muted">プリセットごとに、対象フォルダ・種別・登録チャンネルCSVの含否を選べます。2つ以上で「全て」が表示されます。</div>
+  <div id="presetList"></div>
+  <div class="muted preset-note">重なる動画・記事は、どれかで確認済みにすると全て確認済みになります。<br>YouTubeは「過去の動画を追加」で「確認済みの動画も含める」を選ぶと戻せます。Web記事を未確認へ戻す機能はありません。フィードから外れた記事は再取得できません。</div>
+  <div id="presetDialogError" role="alert"></div>
+  <div class="dialog-actions">
+    <button id="presetDialogClose" class="primary">閉じる</button>
+  </div>
+</dialog>
+<dialog id="subscriptionsDialog" class="dialog-box dialog-small">
+  <h2>登録チャンネルCSV</h2>
+  <div class="muted">現在 <span id="registeredChannelsDialogCount">0件</span>。CSVを取り込むと置き換わり、新規チャンネルだけ初回扱いになります。解除しても未確認・確認済みは消えません。</div>
+  <div id="subscriptionsDialogError" role="alert"></div>
+  <div class="csv-dialog-actions">
+    <button id="importSubscriptions" class="primary">登録チャンネルCSVを取り込む</button>
+    <button id="clearSubscriptions">登録チャンネルの巡回を解除</button>
+  </div>
+  <div class="dialog-actions">
+    <button id="subscriptionsDialogClose">閉じる</button>
+  </div>
+</dialog>
 <dialog id="permissionDialog" class="dialog-box dialog-small">
   <h2>アクセス許可が必要です</h2>
-  <div class="muted">次のサイトは、アクセス許可がないため取得できませんでした。「許可する」を押すとChromeの確認が出ます。許可すると新着チェックをもう一度実行します。</div>
+  <div class="muted">次のサイトはアクセス許可がなく取得できませんでした。許可すると新着チェックを再実行します。</div>
   <div id="permissionList"></div>
   <div id="permissionDialogError" role="alert"></div>
   <div class="dialog-actions">
@@ -552,7 +631,7 @@
 </dialog>
 <dialog id="backfillDialog" class="dialog-box">
   <h2>過去の動画を追加</h2>
-  <div class="muted">選んだチャンネルの過去動画を未確認に追加します。公開日は概算です。ショート動画は「ショート動画も含める」設定によります。</div>
+  <div class="muted">選択中プリセットのチャンネルから過去動画を追加します（公開日は概算、種別はプリセット設定に従います）。Web記事はここでは追加できません。</div>
   <input id="backfillSearch" type="search" placeholder="チャンネル名・分類で絞り込む">
   <div id="backfillTree"></div>
   <div class="dialog-row">
@@ -590,7 +669,7 @@
       <li>ダウンロードしたZIPを展開します。</li>
       <li>現在使っている拡張機能フォルダへ上書きします。</li>
       <li>chrome://extensions で再読み込みします。</li>
-      <li>フォルダを削除したり、別フォルダとして読み直したりしないでください。拡張機能IDが変わり、記録が引き継がれない場合があります。</li>
+      <li>フォルダ削除・別フォルダ読み直しはしないでください（記録が引き継がれない場合があります）。</li>
     </ol>
   </div>
   <div class="muted app-update-privacy">ボタンを押したときだけGitHubへ問い合わせます。ブックマークや記録は送りません。</div>

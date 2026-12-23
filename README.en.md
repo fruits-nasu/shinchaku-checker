@@ -1,16 +1,18 @@
-# New Content Checker v0.11.0
+# New Content Checker v1.0.0
 
-A Chrome extension that lets you review new videos and articles from YouTube channels and websites in your bookmark folders, and open the ones you choose in tabs. You can also choose to include YouTube Shorts.
+A Chrome extension that lets you review new videos and articles from YouTube channels and websites in your bookmark folders, and open the ones you choose in tabs. Each preset can include regular videos, YouTube Shorts, web articles, or any combination of them.
 
 [日本語 README](README.md)
 
 **[Install from the Chrome Web Store](https://chromewebstore.google.com/detail/nohplibjdajonkiabjhnhocnhkflfcpm)**
 
+(The Web Store version is still v0.11.0 while the update is under review. It’s expected to be updated soon.)
+
 ---
 - The main screen with the controls shown. You can change which bookmark folders are checked and access other features from here.
 ![New Content Checker main screen with controls shown](docs/screenshot_en_1.jpg)
 ---
-- With the UI hidden, only the top bar remains, leaving more room to review cards. Clicking “Open checked items…” opens them in tabs, marks everything shown as reviewed, and loads the next batch.
+- With the UI hidden, only the top bar remains, leaving more room to review cards. Clicking “Open checked items…” opens them in tabs, marks everything shown except held items as reviewed, and loads the next batch.
 ![New Content Checker with the UI hidden](docs/screenshot_en_2.jpg)
 ---
 
@@ -39,7 +41,7 @@ Download the latest ZIP from **Releases**. On a PC, it is in the middle of the r
 ## Daily use
 
 - Unreviewed items are shown as cards. Items from the same channel are grouped together, newest first. All items are checked by default.
-- Keep the items you want to open checked and click “Open checked items and mark these N items as reviewed” in the top bar. Only checked items open in background tabs, and everything shown is marked as reviewed. Tabs open oldest first within each channel.
+- Keep the items you want to open checked and click “Open checked items and mark these N items as reviewed” in the top bar. Only checked items open in background tabs, but all displayed items except held ones are marked as reviewed. Tabs open oldest first within each channel.
 - Choose 10, 30, or 50 items per batch in the top bar.
 - Search by title, channel, or site name (the search box reads “Search by title, channel, or site name”), or filter by source (“All sources” by default), using the search row above the cards. The “All”, “YouTube”, and “Web articles” buttons to the right of the search box filter by type. While a filter is applied, only the items shown can be marked as reviewed; hidden items stay unreviewed. Use “Clear” to remove the search, source, and type filters (the held view stays as it is).
 - Use “Select all” and “Deselect all” to check or uncheck all shown items.
@@ -55,22 +57,21 @@ Download the latest ZIP from **Releases**. On a PC, it is in the middle of the r
 ## Other buttons
 
 - **Bookmark folders**: The button in the “Bookmark folders” panel lets you change the bookmark folders at any time. On first use it reads “Choose bookmark folder”. Selected folders are checked, and choosing a parent folder also includes its subfolders.
-- **Refresh bookmarks**: Reloads the bookmark folder structure. It does not fetch videos or articles.
-- **Add older videos**: Choose channels and a period, and add older videos as unreviewed. The period can be “Past month”, “Past 3 months” (the initial choice), “Past 6 months”, “Past year”, “All”, or “Choose date” (videos since the chosen date). Channels can also be selected by category, or with “Select all” and “Deselect all”. Turn on “Include reviewed videos” to include reviewed videos among those returned to unreviewed. Click “Preview count” to see how many will be added, then “Add as unreviewed” to add them. While fetching, “Stop fetching” stops and shows the count for what was fetched up to that point. Changing the channels, period, or other conditions invalidates the previewed count, so click “Preview count” again. If more than 300 items will be added, a confirmation appears first because fetching video lengths may take a few minutes. YouTube Shorts are included when “Include YouTube Shorts” is on.
-- **Specify feed URLs**: Opens from the “Check for new content” panel. For each website in your bookmark folders, you can enter its RSS/Atom feed URL directly. A specified URL takes priority over automatic discovery, and saving a blank field removes the specification. When a feed was auto-discovered, the placeholder text reads “Auto-discovered: URL”; when it was not, it reads “Not auto-discovered”. If the feed is on another domain, save it, click “Allow site access”, allow access, and then check for new content. If access is missing, a permission dialog may also appear after a check. If a specified feed cannot be fetched, the checker does not fall back to automatic discovery; it reports that site as a fetch failure.
-- **Include YouTube Shorts**: A setting in the “Check for new content” panel. When on, YouTube Shorts are included in checks and in “Add older videos”. It is off by default. Turning it off doesn’t remove Shorts already in your unreviewed list.
+- **Refresh bookmarks**: In the “Bookmark folders” panel. Reloads the bookmark folder structure. It does not fetch videos or articles.
+- **Add older videos**: Choose channels and a period, and add older videos as unreviewed. The period can be “Past month”, “Past 3 months” (the initial choice), “Past 6 months”, “Past year”, “All”, or “Choose date” (videos since the chosen date). Channels can also be selected by category, or with “Select all” and “Deselect all”. Turn on “Include reviewed videos” to include reviewed videos among those returned to unreviewed. Click “Preview count” to see how many will be added, then “Add as unreviewed” to add them. While fetching, “Stop fetching” stops and shows the count for what was fetched up to that point. Changing the channels, period, or other conditions invalidates the previewed count, so click “Preview count” again. If more than 300 items will be added, a confirmation appears first because fetching video lengths may take a few minutes. YouTube Shorts are included when the selected preset includes them.
+- **Specify feed URLs**: Opens from the “Check for new content” panel. You can enter an RSS/Atom feed URL directly for each website in the selected preset. A specified URL takes priority over automatic discovery, and saving a blank field removes the specification. When a feed was auto-discovered, the placeholder text reads “Auto-discovered: URL”; when it was not, it reads “Not auto-discovered”. For sites where no feed was auto-discovered, “Find candidates” lists possible feeds with their names, latest article dates, and item counts. Choosing one fills the field; it is not applied until you save. While the dialog stays open, pressing “Find candidates” again shows the same candidates. If the feed is on another domain, save it, click “Allow site access”, allow access, and then check for new content. If access is missing, a permission dialog may also appear after a check. If a specified feed cannot be fetched, the checker does not fall back to automatic discovery; it reports that site as a fetch failure.
+- **Presets**: Switch them in the top bar. Each preset has its own bookmark folders, content types (regular videos, YouTube Shorts, web articles), and monitored-channel setting. “Manage presets” creates, renames, duplicates, deletes, and reorders presets. With two or more presets, “All” lets you view and check all presets together. Unreviewed and reviewed records are shared across presets.
 - **Undo last batch**: Moves the items you just marked as reviewed back to unreviewed. Opened tabs are not closed.
 - **Group opened tabs**: When on, opened tabs are placed in one tab group.
 - **Skip and continue / Stop**: On the right side of the title row, and available only while a check for new content is running. “Skip and continue” skips the channel or site being fetched and moves on; “Stop” stops the whole check. They do not stop fetching in “Add older videos” (use “Stop fetching” in that dialog instead).
 - **Dark mode / Light mode**: On the right side of the title row, switches between dark and light themes. Until you choose manually, the theme follows your Chrome/OS light/dark setting automatically. Once you choose, your choice is saved and takes priority, and there is no setting to return to following the system setting.
-- **Import channel subscriptions (CSV)**: Import a CSV containing channel IDs (such as the subscriptions CSV from Google Takeout) to check those channels in addition to your bookmarks. The first check of each new channel adds videos from the past month, limited to the 15 latest videos. Re-importing adds only the new channels, and channels missing from the CSV are no longer monitored (existing unreviewed items remain).
-- **Stop monitoring channels**: Stops monitoring all imported channels. Existing unreviewed items remain.
+- **Monitored channels (CSV)**: In the dialog opened from the “Bookmark folders” panel, import a CSV containing channel IDs (such as the subscriptions CSV from Google Takeout). Presets with “Include monitored channels (CSV)” turned on check these channels in addition to your bookmarks. The first check of each new channel adds videos from the past month, limited to the 15 latest videos. Re-importing adds only the new channels, and channels missing from the CSV are no longer monitored (existing unreviewed items remain). “Stop monitoring channels” in the same dialog stops monitoring all imported channels. Existing unreviewed items remain.
 
 Bookmark folders are tracked by ID, so they stay synced even if you rename or move them. New subfolders under a selected folder are included automatically. Deselecting a folder excludes it starting with the next check, but existing unreviewed items remain.
 
 ## Records and updates
 
-- Records such as unreviewed and reviewed items are normally stored only in your Chrome. Use “Export records” in the “Records & display” panel to save them to a file and “Restore records” to load them back. The export includes unreviewed and reviewed items, known records, bookmark-folder settings, your monitored channel list, manually specified feed URLs, and settings such as batch size, YouTube Shorts, tab grouping, hold period, and display density. It does not include the interface language, theme, site access permissions, or the bookmarks themselves. To move to another PC, prepare the bookmarks there, allow site access again, and restore the exported file. When restoring, choose “Merge with current records (reviewed items take priority; records on either side are kept)” or “Replace with the file’s records (current records will be deleted)”.
+- Records such as unreviewed and reviewed items are normally stored only in your Chrome. Use “Export records” in the “Records & display” panel to save them to a file and “Restore records” to load them back. The export includes unreviewed and reviewed items, known records, preset and bookmark-folder settings, your monitored channel list, manually specified feed URLs, and settings such as batch size, preset content types, tab grouping, hold period, and display density. It does not include the interface language, theme, site access permissions, or the bookmarks themselves. To move to another PC, prepare the bookmarks there, allow site access again, and restore the exported file. When restoring, choose “Merge with current records (reviewed status takes priority; records found in only one are also kept)” or “Replace with the file’s records (current records will be deleted)”.
 - Press “Check for app updates” in the “Records & display” panel to check GitHub for a newer version. If one is available, the dialog shows the start of the release notes and a “Download update” button. Updates are never checked automatically. GitHub is contacted only when you press the button, and your bookmarks and records are not sent.
 - When you receive a new version, overwrite the loaded folder with the contents of the new ZIP, then click the reload icon (↻) in `chrome://extensions`.
 - Deleting the extension deletes its records. Records also don’t carry over if you load it from a different folder, so always overwrite the same folder.
@@ -90,7 +91,17 @@ Bookmark folders are tracked by ID, so they stay synced even if you rename or mo
 - Changes to YouTube or other sites may make it stop working without notice.
 - You are free to redistribute and modify it (MIT License). Please keep the copyright notice and license text when distributing.
 
+## Bug reports and feature requests
+
+Please use [GitHub Issues](https://github.com/fruits-nasu/shinchaku-checker/issues) for bug reports and feature requests. Do not post personal information or the contents of your bookmarks.
+
 ## Changelog
+
+### v1.0.0
+
+- Added presets. Each preset can have its own bookmark folders, content types (regular videos, YouTube Shorts, web articles), and monitored-channel setting. Existing settings carry over to “Preset 1”.
+- “Specify feed URLs” can now find and list feed candidates for sites where no feed was auto-discovered.
+- Moved “Refresh bookmarks” and monitored channels (CSV) into the “Bookmark folders” panel. The check button now appears only in the top bar.
 
 ### v0.11.0
 
