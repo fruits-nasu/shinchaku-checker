@@ -81,7 +81,7 @@ async function fetchAbortable(url, options = {}, { scope = currentAbortScope, ti
     : null;
   const abortError = () => {
     if (timedOut) return new Error("取得がタイムアウトしました");
-    const error = new Error("作業再開のため飛ばしました");
+    const error = new Error("作業を再開するため、この対象を飛ばしました");
     error.isAbort = true; // 中断は候補の失敗として数えない
     return error;
   };
@@ -150,21 +150,21 @@ let lastAddedMessage = "0件を追加しました";
 // 旧版で「新着チェック済: チェック済：…」と蓄積した保存値も開いた時に直す。
 function normalizeLastAddedMessage(message) {
   let body = String(message || "").trim();
-  if (!body) return "新着チェック済: 0件を追加しました";
+  if (!body) return "新着チェック済み: 0件を追加しました";
   // 旧形式「新着 ○件を追加しました」
   const legacy = body.match(/^新着\s*(\d+件を追加しました)$/);
-  if (legacy) return `新着チェック済: ${legacy[1]}`;
+  if (legacy) return `新着チェック済み: ${legacy[1]}`;
   // 蓄積した接頭辞（新着チェック済: チェック済：…）を繰り返し剥がす。冪等。
   let stripped = false;
   for (;;) {
-    const m = body.match(/^(?:新着チェック済|チェック済)[：:]\s*(.*)$/);
+    const m = body.match(/^(?:新着チェック済み?|チェック済み?)[：:]\s*(.*)$/);
     if (!m) break;
     body = m[1].trim();
     stripped = true;
   }
-  if (!body) return "新着チェック済: 0件を追加しました";
-  if (/^\d+件を追加しました$/.test(body)) return `新着チェック済: ${body}`;
-  if (stripped) return `新着チェック済: ${body}`;
+  if (!body) return "新着チェック済み: 0件を追加しました";
+  if (/^\d+件を追加しました$/.test(body)) return `新着チェック済み: ${body}`;
+  if (stripped) return `新着チェック済み: ${body}`;
   // 「新着チェックに失敗しました」等は接頭辞ではないのでそのまま返す
   return body;
 }
@@ -1618,7 +1618,7 @@ function refreshExecuteButton(batch) {
   btn.disabled = !loaded || batchRunning || Boolean(busyTask) ||
     presetMigrationPending || showHeld || batch.length === 0;
   btn.textContent = showHeld
-    ? "保留中は開けません"
+    ? "保留中のカードは開けません"
     : !batch.length
       ? "未確認はありません"
       : `チェックした内容を開いて、この${batch.length}件を確認済みにする`;
@@ -1675,7 +1675,7 @@ function render(message = "") {
     return `
     <label class="item" tabindex="0">
       <div class="thumb-wrap">${v.thumbnail ? `<img src="${escapeHtml(v.thumbnail)}" alt="" loading="lazy" decoding="async">` : ""}
-        <input class="pick" type="checkbox" data-index="${i}" data-key="${escapeHtml(key)}" data-video-id="${escapeHtml(v.video_id || "")}" aria-label="この項目を開く対象にする" ${!loaded || batchRunning || busyTask || presetMigrationPending ? "disabled" : ""} ${selectionState.get(key) === false ? "" : "checked"}>
+        <input class="pick" type="checkbox" data-index="${i}" data-key="${escapeHtml(key)}" data-video-id="${escapeHtml(v.video_id || "")}" aria-label="この項目を開く対象として選択する" ${!loaded || batchRunning || busyTask || presetMigrationPending ? "disabled" : ""} ${selectionState.get(key) === false ? "" : "checked"}>
       <div class="card-foot">${isShort(v) ? `<span class="shorts-chip">ショート</span>` : ""}</div>
         ${duration ? `<span class="duration-badge">${duration}</span>` : ""}
       </div>
@@ -2665,7 +2665,7 @@ async function checkAppUpdate() {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 10000);
     const timeoutMessage =
-      "更新確認がタイムアウトしました。通信環境を確認して、もう一度お試しください。";
+      "更新の確認がタイムアウトしました。通信環境を確認して、もう一度お試しください。";
     let response;
     let release;
     try {
@@ -3277,8 +3277,8 @@ function openPresetMenu({ focus = "selected" } = {}) {
   target?.focus({ preventScroll: true });
 }
 async function savePresetState(nextPresets, nextSelectedPresetId) {
-  if (presetSaving) throw new Error("プリセットを保存中です");
-  if (presetMigrationPending) throw new Error("プリセットを保存中です");
+  if (presetSaving) throw new Error("プリセットを保存しています");
+  if (presetMigrationPending) throw new Error("プリセットを保存しています");
   presetSaving = true;
   let saveError = null;
   const previousPresets = presets;
@@ -3915,7 +3915,7 @@ function parseWebFeed(xmlText, source, feedUrl = "") {
   if (doc.querySelector("parsererror")) throw new Error("フィードの解析に失敗しました");
   const rootName = doc.documentElement?.localName;
   if (!["rss", "feed", "RDF"].includes(rootName) && !doc.querySelector("channel")) {
-    throw new Error("フィードの形式ではありません");
+    throw new Error("フィードとして読み取れる形式ではありません");
   }
   const feedTitle =
     doc.querySelector("channel > title")?.textContent?.trim() ||
@@ -4560,11 +4560,11 @@ async function checkUpdates() {
       : newPermissionIssues(pending.permissionIssues, permissionDialogShownOrigins);
     applied = true;
     lastAddedMessage = normalizeLastAddedMessage(
-      `新着チェック済: ${additions.length}件を追加しました`);
+      `新着チェック済み: ${additions.length}件を追加しました`);
     await save();
     permissionIssuesToShow = dialogIssues;
     const summaryText =
-      (stopRequested ? `作業を停止しました: ${additions.length}件追加` : `新着チェック済: ${additions.length}件追加`) +
+      (stopRequested ? `作業を停止しました: ${additions.length}件追加` : `新着チェック済み: ${additions.length}件追加`) +
       formatCheckErrorCount(errors);
     statusMessage = summaryText;
     render();
@@ -4848,7 +4848,7 @@ $("folderDialogOk").addEventListener("click", async () => {
   const presetSummary = activeBookmarkSummary();
   render(presetSummary?.folderFound
     ? `対象フォルダを変更しました（YouTube ${presetSummary.youtubeTotal || 0}件・Web ${presetSummary.webTotal || 0}件）`
-    : "対象フォルダをすべて外しました（すでにある未確認は残ります）");
+    : "すべての対象フォルダの選択を外しました（すでにある未確認は残ります）");
   returnToPresetDialogIfNeeded();
 });
 
@@ -5099,7 +5099,7 @@ function renderFeedCandidates(row, source, result) {
     return;
   }
   status.textContent = candidates.some(candidate => !candidate.verified)
-    ? "候補を選ぶと入力欄へ入ります（保存で反映）。未確認候補はアクセス許可がなく中身未確認です"
+    ? "候補を選ぶと入力欄へ入ります（保存で反映）。未確認の候補は、アクセス許可がないため中身を確認できていません"
     : "候補を選ぶと入力欄へ入ります（保存で反映）";
   list.innerHTML = candidates.map(candidate => {
     const date = candidate.latest
@@ -6454,7 +6454,7 @@ async function addBackfillPreview() {
     backfillPreviewMeta = null;
     $("backfillDialog").close();
     render(`${items.length}件を追加しました`);
-    renderCheckStatus(`過去の動画を ${items.length}件、未確認に追加しました`);
+    renderCheckStatus(`過去の動画${items.length}件を未確認に追加しました`);
   } finally {
     setBackfillBusy(false);
     releaseBusy("backfill");

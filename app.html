@@ -54,14 +54,14 @@
   }
   ::selection{background:var(--accent);color:#fff}
   :focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
-  .wrap{max-width:1560px;margin:0 auto;padding:0 24px}
+  .wrap{max-width:1920px;margin:0 auto;padding:0 16px}
   .muted{color:var(--muted);font-size:13.5px;line-height:1.65}
 
   /* ---------- floating glass toolbar ---------- */
   .topbar{position:sticky;top:0;z-index:50;padding:6px 16px 0}
   .toolbar{
     position:relative;overflow:hidden;
-    max-width:1560px;margin:0 auto;
+    max-width:1888px;margin:0 auto;
     display:flex;gap:6px;flex-wrap:wrap;align-items:center;min-height:52px;
     padding:8px 14px 8px 18px;border-radius:16px;
     background:var(--glass);
@@ -121,7 +121,7 @@
   #toggleTheme::before{content:"◐";margin-right:6px;color:var(--muted)}
   #stopWork{color:var(--danger);background:var(--danger-bg);font-weight:600}
   #stopWork:hover{background:var(--danger-bg);opacity:.82}
-  .lede{color:var(--muted);font-size:13.5px;font-weight:500;line-height:1.55;max-width:1120px;margin:5px 0 0}
+  .lede{color:var(--muted);font-size:13.5px;font-weight:500;line-height:1.55;margin:5px 0 0}
 
   .panels{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px;margin-top:15px}
   .panel{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:13px 16px 14px;box-shadow:var(--shadow-sm)}
@@ -143,7 +143,7 @@
   input[type="checkbox"],input[type="radio"]{accent-color:var(--accent);width:18px;height:18px;flex:none;cursor:pointer}
 
   /* ---------- cards ---------- */
-  #list{max-width:1680px;margin:0 auto;padding:8px 16px 40px;
+  #list{max-width:1920px;margin:0 auto;padding:8px 16px 40px;
   }
   body:not(.ui-hidden) #list{padding-top:22px}
   #list{display:grid;grid-template-columns:repeat(auto-fill,minmax(255px,1fr));gap:14px}
@@ -373,7 +373,6 @@
   body.lang-en #openBatch{font-size:13px;padding:9px 10px;white-space:normal;line-height:1.25}
   body.lang-en #checkUpdatesTop{min-width:92px;font-size:13px}
   body.lang-en .panel .row button{font-size:12.5px;padding:7px 10px}
-  body.lang-en .lede{max-width:1240px}
   body.lang-en #status{min-width:170px}
   @media (max-width:1100px){body.lang-en .toolbar{flex-wrap:wrap}}
   /* ---------- 種別フィルター・表示密度（追加分のみ） ---------- */
@@ -397,6 +396,7 @@
   body.density-list .published-date{grid-column:2;grid-row:1;margin-top:0}
   body.density-list .title-wrap{grid-column:2;grid-row:2;margin:3px 0 0}
   body.density-list .held-until{grid-column:2;grid-row:3}
+  @media (min-width:1800px){body.density-list #list{grid-template-columns:repeat(3,minmax(0,1fr))}}
   @media (max-width:1199px){body.density-list #list{grid-template-columns:minmax(0,1fr)}}
   @media (max-width:760px){
     body.density-compact #list{grid-template-columns:repeat(auto-fill,minmax(min(205px,100%),1fr));gap:10px}
@@ -494,7 +494,7 @@
     <h1>新着チェッカー</h1>
     <span class="title-actions"><button id="toggleLanguage" title="Language / 言語" disabled>English</button><button id="toggleTheme">ダークモード</button><button id="resumeWork" disabled>作業再開</button><button id="stopWork" disabled>作業停止</button></span>
   </div>
-  <p class="lede">対象フォルダの新着を未確認に並べます。チェックしたものだけを開き、保留を除く表示中は全て確認済みにします。ショート動画の含否はプリセットごとに選べます。</p>
+  <p class="lede">対象フォルダの新着を未確認として並べます。チェックしたものだけを開き、保留を除く表示分は全て確認済みにします。ショート動画を含めるかどうかはプリセットごとに選べます。</p>
   <div id="firstRunGuide" hidden>
     <p class="muted"><strong>はじめに、対象フォルダを選んでください。</strong><br>YouTubeチャンネルやWebサイトをブックマークしたフォルダを選んでください。フォルダがない場合は先に作成してください。<br>初回は過去1ヶ月分（YouTubeは最新15件まで）が未確認に入ります。</p>
     <button id="firstRunFolderButton" class="primary">対象フォルダを選ぶ</button>
@@ -588,7 +588,7 @@
 </dialog>
 <dialog id="feedUrlDialog" aria-labelledby="feedUrlDialogTitle" class="dialog-box feed-url-dialog">
   <h2 id="feedUrlDialogTitle">フィードURLを指定</h2>
-  <div class="muted">「候補を探す」か、RSS/Atom URLを直接指定できます。指定URLが優先され、空欄で解除されます。別ドメインは保存後にアクセス許可が必要です。</div>
+  <div class="muted">「候補を探す」か、RSS/Atom URLを直接指定できます。指定したURLが優先され、空欄で保存すると解除されます。別ドメインの場合は、保存後にアクセス許可が必要です。</div>
   <div id="feedUrlList"></div>
   <div id="feedUrlDialogError" role="alert"></div>
   <div class="dialog-actions">
@@ -599,10 +599,10 @@
 
 <dialog id="presetDialog" aria-labelledby="presetDialogTitle" class="dialog-box preset-dialog">
   <h2 id="presetDialogTitle">プリセットを管理</h2>
-  <div class="muted">プリセットごとに、対象フォルダ・種別・登録チャンネルCSVの含否を選べます。2つ以上で「全て」が表示されます。</div>
+  <div class="muted">プリセットごとに、対象フォルダ・種別と、登録チャンネルCSVを含めるかどうかを選べます。2つ以上で「全て」が表示されます。</div>
   <div id="presetList"></div>
   <div id="presetLimitNote" class="muted" role="status" hidden>プリセットは最大50件です</div>
-  <div class="muted preset-note">重なる動画・記事は、どれかで確認済みにすると全て確認済みになります。<br>YouTubeは「過去の動画を追加」で「確認済みの動画も含める」を選ぶと戻せます。Web記事を未確認へ戻す機能はありません。フィードから外れた記事は再取得できません。</div>
+  <div class="muted preset-note">重なる動画・記事は、どれかのプリセットで確認済みにすると全て確認済みになります。<br>YouTube動画は「過去の動画を追加」で「確認済みの動画も含める」を選ぶと戻せます。Web記事を未確認へ戻す機能はありません。フィードから外れた記事は再取得できません。</div>
   <div id="presetDialogError" role="alert"></div>
   <div class="dialog-actions">
     <button id="presetDialogClose" class="primary">閉じる</button>
@@ -622,7 +622,7 @@
 </dialog>
 <dialog id="permissionDialog" aria-labelledby="permissionDialogTitle" class="dialog-box dialog-small">
   <h2 id="permissionDialogTitle">アクセス許可が必要です</h2>
-  <div class="muted">次のサイトはアクセス許可がなく取得できませんでした。許可すると新着チェックを再実行します。</div>
+  <div class="muted">次のサイトは、アクセス許可がないため取得できませんでした。許可すると新着チェックを再実行します。</div>
   <div id="permissionList"></div>
   <div id="permissionDialogError" role="alert"></div>
   <div class="dialog-actions">
@@ -632,7 +632,7 @@
 </dialog>
 <dialog id="backfillDialog" aria-labelledby="backfillDialogTitle" class="dialog-box">
   <h2 id="backfillDialogTitle">過去の動画を追加</h2>
-  <div class="muted">選択中プリセットのチャンネルから過去動画を追加します（公開日は概算、種別はプリセット設定に従います）。Web記事はここでは追加できません。</div>
+  <div class="muted">選択中プリセットのチャンネルから過去の動画を追加します（公開日は概算です。種別はプリセット設定に従います）。Web記事はここでは追加できません。</div>
   <input id="backfillSearch" type="search" placeholder="チャンネル名・分類で絞り込む">
   <div id="backfillTree"></div>
   <div class="dialog-row">
@@ -670,7 +670,7 @@
       <li>ダウンロードしたZIPを展開します。</li>
       <li>現在使っている拡張機能フォルダへ上書きします。</li>
       <li>chrome://extensions で再読み込みします。</li>
-      <li>フォルダ削除・別フォルダ読み直しはしないでください（記録が引き継がれない場合があります）。</li>
+      <li>フォルダを削除したり、別フォルダとして読み直したりしないでください（記録が引き継がれない場合があります）。</li>
     </ol>
   </div>
   <div class="muted app-update-privacy">ボタンを押したときだけGitHubへ問い合わせます。ブックマークや記録は送りません。</div>

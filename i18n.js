@@ -65,7 +65,7 @@
     "UIを隠す": "Hide UI", "UIを表示": "Show UI",
     "ダークモード": "Dark mode", "ライトモード": "Light mode",
     "作業再開": "Skip and continue", "作業停止": "Stop",
-    "対象フォルダの新着を未確認に並べます。チェックしたものだけを開き、保留を除く表示中は全て確認済みにします。ショート動画の含否はプリセットごとに選べます。":
+    "対象フォルダの新着を未確認として並べます。チェックしたものだけを開き、保留を除く表示分は全て確認済みにします。ショート動画を含めるかどうかはプリセットごとに選べます。":
       "New content from your bookmark folders appears as unreviewed. Only checked items are opened, but all displayed items except held ones are marked as reviewed. You can include or exclude YouTube Shorts for each preset.",
     "はじめに、対象フォルダを選んでください。": "First, choose a bookmark folder.",
     "YouTubeチャンネルやWebサイトをブックマークしたフォルダを選んでください。フォルダがない場合は先に作成してください。":
@@ -82,11 +82,11 @@
     "過去の動画を追加": "Add older videos",
     "対象サイトへのアクセスを許可": "Allow site access",
     "フィードURLを指定": "Specify feed URLs",
-    "「候補を探す」か、RSS/Atom URLを直接指定できます。指定URLが優先され、空欄で解除されます。別ドメインは保存後にアクセス許可が必要です。":
+    "「候補を探す」か、RSS/Atom URLを直接指定できます。指定したURLが優先され、空欄で保存すると解除されます。別ドメインの場合は、保存後にアクセス許可が必要です。":
       "Use “Find candidates” or enter an RSS/Atom URL directly. A URL set here takes priority; clear the field to remove it. For a different domain, allow access after saving.",
     "保存": "Save",
     "アクセス許可が必要です": "Access permission needed",
-    "次のサイトはアクセス許可がなく取得できませんでした。許可すると新着チェックを再実行します。":
+    "次のサイトは、アクセス許可がないため取得できませんでした。許可すると新着チェックを再実行します。":
       "The following sites couldn’t be fetched because access isn’t allowed. Once you allow access, the check for new content will run again.",
     "許可する": "Allow",
     "後で": "Later",
@@ -124,14 +124,14 @@
       "Overwrite the extension folder you are currently using.",
     "chrome://extensions で再読み込みします。":
       "Reload the extension in chrome://extensions.",
-    "フォルダ削除・別フォルダ読み直しはしないでください（記録が引き継がれない場合があります）。":
+    "フォルダを削除したり、別フォルダとして読み直したりしないでください（記録が引き継がれない場合があります）。":
       "Don’t delete the folder or reload the extension from a different folder (your records might not carry over).",
     "ボタンを押したときだけGitHubへ問い合わせます。ブックマークや記録は送りません。":
       "GitHub is contacted only when you press this button. Your bookmarks and records are not sent.",
     "更新をダウンロード": "Download update",
     "リリースページを開く": "Open release page",
     "閉じる": "Close",
-    "更新確認がタイムアウトしました。通信環境を確認して、もう一度お試しください。":
+    "更新の確認がタイムアウトしました。通信環境を確認して、もう一度お試しください。":
       "The update check timed out. Check your connection and try again.",
     "GitHubへ接続できませんでした。通信環境を確認して、もう一度お試しください。":
       "Could not connect to GitHub. Check your connection and try again.",
@@ -153,7 +153,7 @@
     "保留する": "Hold this item",
     "保留を解除する": "Release this held item",
     "次のチェックまで": "Until next check",
-    "保留中は開けません": "Held items can’t be opened",
+    "保留中のカードは開けません": "Held items can’t be opened",
     "保留を解除しました": "Released the held item",
     "絞り込みに合う保留はありません": "No held items match the filter",
     "保留中の未確認はありません": "No held unreviewed items",
@@ -192,7 +192,7 @@
       "Selected folders (including subfolders) are included. Clearing a checkbox excludes that folder starting with the next check (unreviewed items remain).",
     "フォルダ名で絞り込む": "Filter by folder name",
     "決定": "OK",
-    "選択中プリセットのチャンネルから過去動画を追加します（公開日は概算、種別はプリセット設定に従います）。Web記事はここでは追加できません。":
+    "選択中プリセットのチャンネルから過去の動画を追加します（公開日は概算です。種別はプリセット設定に従います）。Web記事はここでは追加できません。":
       "Add older videos from channels in the selected preset (publish dates are approximate; video types follow the preset). Web articles cannot be added here.",
     "チャンネル名・分類で絞り込む": "Filter by channel or category",
     "期間": "Period",
@@ -204,7 +204,7 @@
     "取得して件数を確認": "Preview count",
     "未確認に追加": "Add as unreviewed",
     "未確認はありません": "No unreviewed items",
-    "この項目を開く対象にする": "Select this item to open",
+    "この項目を開く対象として選択する": "Select this item to open",
     "一覧": "List",
     "絞り込みに合う未確認はありません": "No unreviewed items match the filter",
     "検索条件を変えるか、「クリア」で絞り込みを解除してください。":
@@ -236,11 +236,11 @@
     "チャンネルを選んでください": "Select a channel",
     "日付を指定してください": "Choose a date",
     "取得がタイムアウトしました": "Fetch timed out",
-    "作業再開のため飛ばしました": "Skipped to move to the next item",
+    "作業を再開するため、この対象を飛ばしました": "Skipped to move to the next item",
     "チャンネルIDを特定できませんでした": "Could not identify the channel ID",
     "RSSの解析に失敗しました": "Failed to parse RSS",
     "フィードの解析に失敗しました": "Failed to parse the feed",
-    "フィードの形式ではありません": "Not a feed format",
+    "フィードとして読み取れる形式ではありません": "Not a feed format",
     "作業を停止しました": "Stopped",
     "フィードが空でした": "The feed was empty",
     "フィードの取得に失敗しました（「対象サイトへのアクセスを許可」を押してから再チェックしてください）":
@@ -256,7 +256,7 @@
     "登録チャンネル": "Monitored channels",
     "(無名フォルダ)": "(Unnamed folder)",
     "(直下)": "(Top level)",
-    "対象フォルダをすべて外しました（すでにある未確認は残ります）":
+    "すべての対象フォルダの選択を外しました（すでにある未確認は残ります）":
       "Removed all bookmark folders (existing unreviewed items remain).",
     "一覧ページを開く": "Open list page",
     "別のタブでフィードURLが変更されました。入力内容を確認して、もう一度「保存」を押すとこの入力で上書きします":
@@ -289,11 +289,11 @@
     "下へ": "Move down",
     "複製": "Duplicate",
     "削除": "Delete",
-    "プリセットごとに、対象フォルダ・種別・登録チャンネルCSVの含否を選べます。2つ以上で「全て」が表示されます。":
+    "プリセットごとに、対象フォルダ・種別と、登録チャンネルCSVを含めるかどうかを選べます。2つ以上で「全て」が表示されます。":
       "Choose each preset’s bookmark folders, content types, and whether to include monitored channels (CSV). “All” appears when there are two or more presets.",
-    "重なる動画・記事は、どれかで確認済みにすると全て確認済みになります。":
+    "重なる動画・記事は、どれかのプリセットで確認済みにすると全て確認済みになります。":
       "Reviewing a video or article in one preset marks it as reviewed in all presets that include it.",
-    "YouTubeは「過去の動画を追加」で「確認済みの動画も含める」を選ぶと戻せます。Web記事を未確認へ戻す機能はありません。フィードから外れた記事は再取得できません。":
+    "YouTube動画は「過去の動画を追加」で「確認済みの動画も含める」を選ぶと戻せます。Web記事を未確認へ戻す機能はありません。フィードから外れた記事は再取得できません。":
       "To return YouTube videos to unreviewed, select “Include reviewed videos” in “Add older videos”. Web articles cannot be marked as unreviewed again, and articles no longer in the feed cannot be fetched again.",
     "プリセットがありません。": "There are no presets.",
     "未確認・確認済み記録は消えていません。":
@@ -320,8 +320,8 @@
       "No readable feed candidates were found",
     "候補を選ぶと入力欄へ入ります（保存で反映）":
       "Select a candidate to enter it in the input field (save to apply)",
-    "候補を選ぶと入力欄へ入ります（保存で反映）。未確認候補はアクセス許可がなく中身未確認です":
-      "Select a candidate to enter it in the input field (save to apply). Unverified candidates couldn’t be checked because site access isn’t allowed.",
+    "候補を選ぶと入力欄へ入ります（保存で反映）。未確認の候補は、アクセス許可がないため中身を確認できていません":
+      "Select a candidate to enter it in the input field (save to apply). Candidates marked as unverified couldn’t be checked because site access hasn’t been granted.",
     "未確認の候補": "Unverified candidate",
     "入力欄へ入れました。「保存」を押すと反映されます。":
       "Added to the input field. Press “Save” to apply it.",
@@ -333,7 +333,7 @@
     "編集するプリセットを選んでください": "Choose a preset to edit",
     "プリセット名を入力してください": "Enter a preset name",
     "種別を1つ以上選んでください": "Choose at least one type",
-    "プリセットを保存中です": "Saving the preset",
+    "プリセットを保存しています": "Saving the preset",
     "選択中プリセットの範囲に対象がありません": "The selected preset has nothing to check",
     "プリセットがありません。「プリセットを管理」から作成してください":
       "There are no presets. Create one from “Manage presets”.",
@@ -423,7 +423,7 @@
   }
   // 複合文（接尾辞・一覧・日時を含むもの）を構造ごとに訳す
   function translateComposite(text) {
-    let m = text.match(/^(新着チェック済|作業を停止しました)(?:[：:]\s*)?(?:(\d+)件を追加しました|(\d+)件追加)(?:／取得に失敗した対象が(\d+)件あります（次回チェックで再取得します）)?$/);
+    let m = text.match(/^(新着チェック済み?|作業を停止しました)(?:[：:]\s*)?(?:(\d+)件を追加しました|(\d+)件追加)(?:／取得に失敗した対象が(\d+)件あります（次回チェックで再取得します）)?$/);
     if (m) {
       const head = m[1] === "作業を停止しました" ? "Stopped" : "New content check complete";
       const added = m[2] || m[3];
@@ -520,8 +520,8 @@
     [/^保留[：:]\s*あと(\d+)日$/, m => `Held: ${plural(m[1], "day", "days")} left`],
     [/^\(絞り込み中・残り(\d+)バッチ\)$/, m => `(filtered · ${plural(m[1], "batch", "batches")} left)`],
     [/^\(残り(\d+)バッチ\)$/, m => `(${plural(m[1], "batch", "batches")} left)`],
-    [/^新着チェック済[：:]\s*(\d+)件を追加しました$/, m => `New content check complete: added ${plural(m[1], "item", "items")}`],
-    [/^新着チェック済[：:]\s*(?!.*／取得に失敗した対象が)(.+)$/, "New content check complete: $1"],
+    [/^新着チェック済み?[：:]\s*(\d+)件を追加しました$/, m => `New content check complete: added ${plural(m[1], "item", "items")}`],
+    [/^新着チェック済み?[：:]\s*(?!.*／取得に失敗した対象が)(.+)$/, "New content check complete: $1"],
     [/^(\d+)件を追加しました$/, m => `Added ${plural(m[1], "item", "items")}`],
     [/^登録チャンネル (\d+)件$/, "Monitored channels: $1"],
     [/^登録チャンネル(\d+)件$/, "Monitored channels: $1"],
@@ -576,7 +576,7 @@
     [/^チャンネルIDを確認中…（(\d+)件）$/, m => `Confirming channel IDs… (${plural(m[1], "source", "sources")})`],
     [/^新着チェック中… (\d+) \/ (\d+) チャンネル$/, m => `Checking for new content… ${m[1]} / ${plural(m[2], "channel", "channels")}`],
     [/^動画の長さを取得中… (\d+) \/ (\d+)件$/, m => `Fetching video lengths… ${m[1]} / ${plural(m[2], "video", "videos")}`],
-    [/^新着チェック済: (\d+)件追加$/, m => `New content check complete: added ${plural(m[1], "item", "items")}`],
+    [/^新着チェック済み?: (\d+)件追加$/, m => `New content check complete: added ${plural(m[1], "item", "items")}`],
     [/^作業を停止しました: (\d+)件追加$/, m => `Stopped: added ${plural(m[1], "item", "items")}`],
     [/^新着チェックに失敗しました: (.+)$/, "New content check failed: $1"],
     [/^対象フォルダを開けませんでした: (.+)$/, "Could not open bookmark folders: $1"],
@@ -608,7 +608,7 @@
     [/^(\d+)件を追加します。動画の長さの取得に数分かかる場合があります。続けますか？$/,
       m => `Add ${plural(m[1], "item", "items")}? Fetching video lengths may take a few minutes. Continue?`],
     [/^追加できませんでした: (.+)$/, "Could not add: $1"],
-    [/^過去の動画を (\d+)件、未確認に追加しました$/, m => `Added ${plural(m[1], "older video", "older videos")} as unreviewed`],
+    [/^過去の動画(\d+)件を未確認に追加しました$/, m => `Added ${plural(m[1], "older video", "older videos")} as unreviewed`],
     [/^過去の動画を追加を開けませんでした: (.+)$/, "Could not open “Add older videos”: $1"],
     [/^(.+) ほか(\d+)フォルダ$/, m => `${m[1]} and ${plural(m[2], "more folder", "more folders")}`],
     [/^YouTube確認 (.+)$/, "YouTube check $1"],
