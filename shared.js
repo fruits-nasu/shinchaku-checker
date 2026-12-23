@@ -207,8 +207,10 @@ globalThis.BookmarkSync = (() => {
     let checked;
     if (Array.isArray(stored.targetFolderIds)) {
       checked = new Set(asIdArray(stored.targetFolderIds));
-      // 前回知らなかったフォルダは、親が対象なら自動で対象にする
-      if (Array.isArray(stored.knownFolderIds)) {
+      // 前回知らなかったフォルダは、親が対象なら自動で対象にする。
+      // knownFolderIds欠落・空のときは、新規フォルダと明示的に外した
+      // フォルダを区別できないため自動で広げない（次回同期で既知になる）。
+      if (Array.isArray(stored.knownFolderIds) && stored.knownFolderIds.length) {
         const known = new Set(asIdArray(stored.knownFolderIds));
         for (const folder of flat) {
           if (!known.has(folder.id) && folder.parentId && checked.has(folder.parentId)) {
@@ -265,7 +267,8 @@ globalThis.BookmarkSync = (() => {
     }
     const seen = new Set();
     const presets = [];
-    for (const raw of value.slice(0, MAX_PRESETS)) {
+    for (const raw of value.filter(item =>
+        item && typeof item === "object" && !Array.isArray(item)).slice(0, MAX_PRESETS)) {
       const preset = asPlainObject(raw);
       let id = typeof preset.id === "string" ? preset.id.trim().slice(0, 128) : "";
       if (!id || id === "__all__" || seen.has(id)) {
@@ -298,7 +301,7 @@ globalThis.BookmarkSync = (() => {
     const legacy = resolveCheckedIds(tree, stored);
     const presets = normalizePresets(
       stored.presets, [...legacy.checked], stored.includeShorts);
-    const known = Array.isArray(stored.knownFolderIds)
+    const known = Array.isArray(stored.knownFolderIds) && stored.knownFolderIds.length
       ? new Set(asIdArray(stored.knownFolderIds)) : null;
     for (const preset of presets) {
       const checked = new Set(preset.folderIds);
@@ -450,14 +453,18 @@ globalThis.BookmarkSync = (() => {
     const preset = presets.find(item => item.id === targetId);
     if (!preset) throw new Error("編集するプリセットが見つかりません");
     const tree = await chrome.bookmarks.getTree();
+    const roots = folderTreeFromTree(tree);
     return {
-      roots: folderTreeFromTree(tree),
+      roots,
       checkedIds: [...preset.folderIds],
-      presetId: preset.id
+      presetId: preset.id,
+      // ダイアログ表示中に作られた子フォルダを、決定後の同期で
+      // 自動対象化できるよう、表示時点の既知フォルダを渡す
+      knownFolderIds: flattenFolders(roots).map(folder => folder.id)
     };
   }
 
-  function setTargetFolders(folderIds, presetId = "") {
+  function setTargetFolders(folderIds, presetId = "", knownFolderIds = null) {
     // 設定の書き込みと同期の間へ別同期が割り込まないよう、まとめて直列化する
     return withSyncLock(() => withStorageWriteLock(async () => {
       const stored = await chrome.storage.local.get([
@@ -473,7 +480,11 @@ globalThis.BookmarkSync = (() => {
       await chrome.storage.local.set({
         presets: resolved.presets,
         selectedPresetId: resolved.selectedPresetId,
-        knownFolderIds: resolved.flat.map(f => f.id)
+        // 表示時点の既知集合を残すと、表示中に作られた子フォルダは
+        // 直後の同期で親が対象の場合だけ自動で対象になる
+        knownFolderIds: Array.isArray(knownFolderIds)
+          ? asIdArray(knownFolderIds)
+          : resolved.flat.map(f => f.id)
       });
       return syncBookmarksInner("target-folders-changed");
     }));

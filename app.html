@@ -470,9 +470,9 @@
   <div class="toolbar">
     <div id="status">読み込み中…</div>
     <div id="batchSizeSwitch" class="seg" role="group" aria-label="1回に確認する件数">
-      <button type="button" data-batch-size="10" class="active" aria-label="10件ずつ" disabled>10件</button>
-      <button type="button" data-batch-size="30" aria-label="30件ずつ" disabled>30件</button>
-      <button type="button" data-batch-size="50" aria-label="50件ずつ" disabled>50件</button>
+      <button type="button" data-batch-size="10" class="active" aria-pressed="true" aria-label="10件ずつ" disabled>10件</button>
+      <button type="button" data-batch-size="30" aria-pressed="false" aria-label="30件ずつ" disabled>30件</button>
+      <button type="button" data-batch-size="50" aria-pressed="false" aria-label="50件ずつ" disabled>50件</button>
     </div>
     <div class="preset-menu-wrap">
       <button id="presetMenuButton" type="button" aria-label="プリセット" aria-haspopup="menu" aria-controls="presetMenu" aria-expanded="false" disabled>
@@ -563,8 +563,8 @@
   </div>
 </div></div>
 <main id="list" tabindex="-1"></main>
-<dialog id="restoreDialog" class="dialog-box dialog-small">
-  <h2>記録を復元する</h2>
+<dialog id="restoreDialog" aria-labelledby="restoreDialogTitle" class="dialog-box dialog-small">
+  <h2 id="restoreDialogTitle">記録を復元する</h2>
   <div class="muted">保存した記録ファイルから復元します。</div>
   <div id="restoreSummary"></div>
   <label class="restore-mode"><input type="radio" name="restoreMode" value="merge" checked> 今の記録と統合する（確認済み優先、片側だけの記録も残ります）</label>
@@ -574,8 +574,8 @@
     <button id="restoreOk" class="primary">復元する</button>
   </div>
 </dialog>
-<dialog id="folderDialog" class="dialog-box">
-  <h2>対象フォルダ</h2>
+<dialog id="folderDialog" aria-labelledby="folderDialogTitle" class="dialog-box">
+  <h2 id="folderDialogTitle">対象フォルダ</h2>
   <div id="folderDialogPresetName" class="muted"></div>
   <div class="muted">チェックしたフォルダ（子フォルダ含む）が対象です。外すと次回から対象外になります（未確認は残ります）。</div>
   <input id="folderSearch" type="search" placeholder="フォルダ名で絞り込む">
@@ -586,8 +586,8 @@
     <button id="folderDialogOk" class="primary">決定</button>
   </div>
 </dialog>
-<dialog id="feedUrlDialog" class="dialog-box feed-url-dialog">
-  <h2>フィードURLを指定</h2>
+<dialog id="feedUrlDialog" aria-labelledby="feedUrlDialogTitle" class="dialog-box feed-url-dialog">
+  <h2 id="feedUrlDialogTitle">フィードURLを指定</h2>
   <div class="muted">「候補を探す」か、RSS/Atom URLを直接指定できます。指定URLが優先され、空欄で解除されます。別ドメインは保存後にアクセス許可が必要です。</div>
   <div id="feedUrlList"></div>
   <div id="feedUrlDialogError" role="alert"></div>
@@ -597,18 +597,19 @@
   </div>
 </dialog>
 
-<dialog id="presetDialog" class="dialog-box preset-dialog">
-  <h2>プリセットを管理</h2>
+<dialog id="presetDialog" aria-labelledby="presetDialogTitle" class="dialog-box preset-dialog">
+  <h2 id="presetDialogTitle">プリセットを管理</h2>
   <div class="muted">プリセットごとに、対象フォルダ・種別・登録チャンネルCSVの含否を選べます。2つ以上で「全て」が表示されます。</div>
   <div id="presetList"></div>
+  <div id="presetLimitNote" class="muted" role="status" hidden>プリセットは最大50件です</div>
   <div class="muted preset-note">重なる動画・記事は、どれかで確認済みにすると全て確認済みになります。<br>YouTubeは「過去の動画を追加」で「確認済みの動画も含める」を選ぶと戻せます。Web記事を未確認へ戻す機能はありません。フィードから外れた記事は再取得できません。</div>
   <div id="presetDialogError" role="alert"></div>
   <div class="dialog-actions">
     <button id="presetDialogClose" class="primary">閉じる</button>
   </div>
 </dialog>
-<dialog id="subscriptionsDialog" class="dialog-box dialog-small">
-  <h2>登録チャンネルCSV</h2>
+<dialog id="subscriptionsDialog" aria-labelledby="subscriptionsDialogTitle" class="dialog-box dialog-small">
+  <h2 id="subscriptionsDialogTitle">登録チャンネルCSV</h2>
   <div class="muted">現在 <span id="registeredChannelsDialogCount">0件</span>。CSVを取り込むと置き換わり、新規チャンネルだけ初回扱いになります。解除しても未確認・確認済みは消えません。</div>
   <div id="subscriptionsDialogError" role="alert"></div>
   <div class="csv-dialog-actions">
@@ -619,18 +620,18 @@
     <button id="subscriptionsDialogClose">閉じる</button>
   </div>
 </dialog>
-<dialog id="permissionDialog" class="dialog-box dialog-small">
-  <h2>アクセス許可が必要です</h2>
+<dialog id="permissionDialog" aria-labelledby="permissionDialogTitle" class="dialog-box dialog-small">
+  <h2 id="permissionDialogTitle">アクセス許可が必要です</h2>
   <div class="muted">次のサイトはアクセス許可がなく取得できませんでした。許可すると新着チェックを再実行します。</div>
   <div id="permissionList"></div>
   <div id="permissionDialogError" role="alert"></div>
   <div class="dialog-actions">
-    <button id="permissionLater">後で</button>
     <button id="permissionAllow" class="primary">許可する</button>
+    <button id="permissionLater">後で</button>
   </div>
 </dialog>
-<dialog id="backfillDialog" class="dialog-box">
-  <h2>過去の動画を追加</h2>
+<dialog id="backfillDialog" aria-labelledby="backfillDialogTitle" class="dialog-box">
+  <h2 id="backfillDialogTitle">過去の動画を追加</h2>
   <div class="muted">選択中プリセットのチャンネルから過去動画を追加します（公開日は概算、種別はプリセット設定に従います）。Web記事はここでは追加できません。</div>
   <input id="backfillSearch" type="search" placeholder="チャンネル名・分類で絞り込む">
   <div id="backfillTree"></div>

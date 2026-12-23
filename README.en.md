@@ -1,4 +1,4 @@
-# New Content Checker v1.0.0
+# New Content Checker v1.0.1
 
 A Chrome extension that lets you review new videos and articles from YouTube channels and websites in your bookmark folders, and open the ones you choose in tabs. Each preset can include regular videos, YouTube Shorts, web articles, or any combination of them.
 
@@ -60,7 +60,7 @@ Download the latest ZIP from **Releases**. On a PC, it is in the middle of the r
 - **Refresh bookmarks**: In the “Bookmark folders” panel. Reloads the bookmark folder structure. It does not fetch videos or articles.
 - **Add older videos**: Choose channels and a period, and add older videos as unreviewed. The period can be “Past month”, “Past 3 months” (the initial choice), “Past 6 months”, “Past year”, “All”, or “Choose date” (videos since the chosen date). Channels can also be selected by category, or with “Select all” and “Deselect all”. Turn on “Include reviewed videos” to include reviewed videos among those returned to unreviewed. Click “Preview count” to see how many will be added, then “Add as unreviewed” to add them. While fetching, “Stop fetching” stops and shows the count for what was fetched up to that point. Changing the channels, period, or other conditions invalidates the previewed count, so click “Preview count” again. If more than 300 items will be added, a confirmation appears first because fetching video lengths may take a few minutes. YouTube Shorts are included when the selected preset includes them.
 - **Specify feed URLs**: Opens from the “Check for new content” panel. You can enter an RSS/Atom feed URL directly for each website in the selected preset. A specified URL takes priority over automatic discovery, and saving a blank field removes the specification. When a feed was auto-discovered, the placeholder text reads “Auto-discovered: URL”; when it was not, it reads “Not auto-discovered”. For sites where no feed was auto-discovered, “Find candidates” lists possible feeds with their names, latest article dates, and item counts. Choosing one fills the field; it is not applied until you save. While the dialog stays open, pressing “Find candidates” again shows the same candidates. If the feed is on another domain, save it, click “Allow site access”, allow access, and then check for new content. If access is missing, a permission dialog may also appear after a check. If a specified feed cannot be fetched, the checker does not fall back to automatic discovery; it reports that site as a fetch failure.
-- **Presets**: Switch them in the top bar. Each preset has its own bookmark folders, content types (regular videos, YouTube Shorts, web articles), and monitored-channel setting. “Manage presets” creates, renames, duplicates, deletes, and reorders presets. With two or more presets, “All” lets you view and check all presets together. Unreviewed and reviewed records are shared across presets.
+- **Presets**: Switch them in the top bar. Each preset has its own bookmark folders, content types (regular videos, YouTube Shorts, web articles), and monitored-channel setting. “Manage presets” creates, renames, duplicates, deletes, and reorders presets. With two or more presets, “All” lets you view and check all presets together. Unreviewed and reviewed records are shared across presets. You can have up to 50 presets. At the limit, “The maximum number of presets is 50” is shown, and creating and duplicating presets are unavailable.
 - **Undo last batch**: Moves the items you just marked as reviewed back to unreviewed. Opened tabs are not closed.
 - **Group opened tabs**: When on, opened tabs are placed in one tab group.
 - **Skip and continue / Stop**: On the right side of the title row, and available only while a check for new content is running. “Skip and continue” skips the channel or site being fetched and moves on; “Stop” stops the whole check. They do not stop fetching in “Add older videos” (use “Stop fetching” in that dialog instead).
@@ -96,6 +96,15 @@ Bookmark folders are tracked by ID, so they stay synced even if you rename or mo
 Please use [GitHub Issues](https://github.com/fruits-nasu/shinchaku-checker/issues) for bug reports and feature requests. Do not post personal information or the contents of your bookmarks.
 
 ## Changelog
+
+### v1.0.1
+- Changed the button order in the access permission dialog to “Allow | Later”, and changed the message after checking permissions to “Site access confirmed (N sites)”.
+- When the maximum of 50 presets is reached, “The maximum number of presets is 50” is now shown, and creating and duplicating presets are unavailable. The limit is also respected when presets are created or duplicated from two tabs at the same time.
+- Fixed conflicts that could occur when cancelling, pressing `Esc`, or clicking again while records were being restored or saved.
+- Fixed restoring old-format record files, or record files with missing or `null` fields, adding an empty “Preset 1” or unintentionally widening the bookmark folders. The last batch is now also restored according to the replace and merge rules.
+- Fixed inconsistencies when operating the extension before preset migration had finished.
+- Fixed stale filter candidates, search conditions sometimes not being applied when running immediately after searching, and Japanese text remaining in the English interface.
+- Other minor bug fixes.
 
 ### v1.0.0
 

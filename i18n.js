@@ -337,6 +337,8 @@
     "選択中プリセットの範囲に対象がありません": "The selected preset has nothing to check",
     "プリセットがありません。「プリセットを管理」から作成してください":
       "There are no presets. Create one from “Manage presets”.",
+    "プリセットは最大50件です": "The maximum number of presets is 50",
+    "復元できる記録がありません": "There are no records to restore",
   };
 
   const plural = (n, one, many) => `${n} ${Number(n) === 1 ? one : many}`;
@@ -462,10 +464,31 @@
         (m[4] ? ` (including ${plural(m[4], "item", "items")} returned from reviewed)` : "") +
         (m[5] ? ` / ${plural(m[5], "error", "errors")} (${translateListItems(m[6])})` : "");
     }
+    // 復元プレビューは欠落項目を出さないため、項目の部分集合も訳す
+    {
+      const segmentPatterns = [
+        [/^未確認 (\d+)件$/, n => `Unreviewed ${n}`],
+        [/^確認済み (\d+)件$/, n => `Reviewed ${n}`],
+        [/^既知記録 (\d+)件$/, n => `Known records ${n}`],
+        [/^プリセット (\d+)件$/, n => plural(n, "Preset", "Presets")],
+        [/^対象フォルダ (\d+)件$/, n => plural(n, "Bookmark folder", "Bookmark folders")],
+        [/^登録チャンネル (\d+)件$/, n => plural(n, "Monitored channel", "Monitored channels")]
+      ];
+      const parts = text.split("／");
+      const translated = parts.map(part => {
+        for (const [re, format] of segmentPatterns) {
+          const seg = part.match(re);
+          if (seg) return format(seg[1]);
+        }
+        return null;
+      });
+      if (translated.every(Boolean)) return translated.join(" / ");
+    }
     return null;
   }
   const PATTERNS = [
-    [/^プリセット：(.+)$/, m => `Preset: ${m[1] === "全て" ? "All" : m[1] === "プリセットなし" ? "No preset" : m[1]}`],
+    [/^プリセット[：:]\s*(.+)$/, m => `Preset: ${m[1] === "全て" ? "All" : m[1] === "プリセットなし" ? "No presets" : m[1]}`],
+    [/^プリセット名: (.+)$/, "Preset name: $1"],
     [/^未確認 (\d+)件／確認済み (\d+)件／既知記録 (\d+)件／プリセット (\d+)件／対象フォルダ (\d+)件／登録チャンネル (\d+)件$/,
       m => `Unreviewed ${m[1]} / Reviewed ${m[2]} / Known records ${m[3]} / ${plural(m[4], "Preset", "Presets")} / ${plural(m[5], "Bookmark folder", "Bookmark folders")} / ${plural(m[6], "Monitored channel", "Monitored channels")}`],
     [/^統合する場合、プリセット上限により(\d+)件は統合されません$/,
@@ -490,11 +513,11 @@
     [/^保留しました（1週間）$/, "Held for 1 week"],
     [/^保留しました（無期限）$/, "Held with no time limit"],
     [/^保留を保存できませんでした: (.+)$/, "Could not save the hold: $1"],
-    [/^保留：次のチェックまで$/, "Held: until next check"],
-    [/^保留：無期限$/, "Held: no time limit"],
-    [/^保留：あと(\d+)分$/, m => `Held: ${plural(m[1], "minute", "minutes")} left`],
-    [/^保留：あと(\d+)時間$/, m => `Held: ${plural(m[1], "hour", "hours")} left`],
-    [/^保留：あと(\d+)日$/, m => `Held: ${plural(m[1], "day", "days")} left`],
+    [/^保留[：:]\s*次のチェックまで$/, "Held: until next check"],
+    [/^保留[：:]\s*無期限$/, "Held: no time limit"],
+    [/^保留[：:]\s*あと(\d+)分$/, m => `Held: ${plural(m[1], "minute", "minutes")} left`],
+    [/^保留[：:]\s*あと(\d+)時間$/, m => `Held: ${plural(m[1], "hour", "hours")} left`],
+    [/^保留[：:]\s*あと(\d+)日$/, m => `Held: ${plural(m[1], "day", "days")} left`],
     [/^\(絞り込み中・残り(\d+)バッチ\)$/, m => `(filtered · ${plural(m[1], "batch", "batches")} left)`],
     [/^\(残り(\d+)バッチ\)$/, m => `(${plural(m[1], "batch", "batches")} left)`],
     [/^新着チェック済[：:]\s*(\d+)件を追加しました$/, m => `New content check complete: added ${plural(m[1], "item", "items")}`],
@@ -563,7 +586,7 @@
     [/^ブックマークを同期しました（YouTube (\d+)件・Web (\d+)件）$/, "Bookmarks synced (YouTube $1, Web $2)"],
     [/^ブックマークを同期しました（YouTube (\d+)件）$/, m => `Bookmarks synced (YouTube ${plural(m[1], "source", "sources")})`],
     [/^アクセス許可を要求できませんでした: (.+)$/, "Could not request access permission: $1"],
-    [/^アクセス許可を確認しました（対象オリジン (\d+)件）$/, m => `Site access confirmed (${plural(m[1], "origin", "origins")})`],
+    [/^アクセス許可を確認しました（アクセス先 (\d+)件）$/, m => `Site access confirmed (${plural(m[1], "site", "sites")})`],
     [/^RSSフィードが見つかりませんでした（(.+)）$/, m => `RSS feed not found (${translateKnownMessage(m[1])})`],
     [/^フィードの取得に失敗しました（HTTP (\d+)）$/, "Failed to fetch the feed (HTTP $1)"],
     [/^フィードの取得に失敗しました（(.+)）$/, m => `Failed to fetch the feed (${translateKnownMessage(m[1])})`],
@@ -604,6 +627,8 @@
     }],
     [/^(\d+)件$/, m => plural(m[1], "channel", "channels")],
     [/^対象フォルダ (\d+)件$/, m => plural(m[1], "bookmark folder", "bookmark folders")],
+    [/^プリセットを保存できませんでした: プリセットは最大50件です$/,
+      "Could not save the preset: The maximum number of presets is 50"],
     [/^プリセットを保存できませんでした: (.+)$/, "Could not save the preset: $1"],
     [/^プリセットを切り替えられませんでした: (.+)$/, "Could not switch presets: $1"],
     [/^候補を探せませんでした: (.+)$/, "Could not find candidates: $1"],
@@ -614,8 +639,6 @@
     [/^未確認の候補／(.+)$/, "Unverified candidate / $1"],
     [/^対象フォルダを変更しました（YouTube (\d+)件・Web (\d+)件）$/,
       "Bookmark folders changed (YouTube $1, Web $2)"],
-    [/^未確認 (\d+)件／確認済み (\d+)件／既知記録 (\d+)件／プリセット (\d+)件／対象フォルダ (\d+)件／登録チャンネル (\d+)件$/,
-      m => `Unreviewed ${m[1]} / Reviewed ${m[2]} / Known records ${m[3]} / ${plural(m[4], "preset", "presets")} / ${plural(m[5], "bookmark folder", "bookmark folders")} / ${plural(m[6], "monitored channel", "monitored channels")}`],
     [/^RSSフィードが見つかりませんでした（(.+)）。「フィードURLを指定」から候補を探せます$/,
       m => `RSS feed not found (${translateKnownMessage(m[1])}). You can find candidates from “Specify feed URLs”.`],
     [/^RSSフィードが見つかりませんでした。「フィードURLを指定」から候補を探せます$/,
