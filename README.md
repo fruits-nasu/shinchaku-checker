@@ -1,4 +1,4 @@
-# 新着チェッカー v1.0.3
+# 新着チェッカー v1.0.4
 
 **English:** New Content Checker is a Chrome extension that lists new videos and articles from YouTube channels and websites in your bookmark folders as cards, so you can pick which ones to open in tabs. See the [English README](README.en.md) for details.
 
@@ -94,6 +94,10 @@
 不具合や要望は[GitHub Issues](https://github.com/fruits-nasu/shinchaku-checker/issues)へお願いします。個人情報やブックマークの内容は貼らないでください。
 
 ## 更新履歴
+
+### v1.0.4
+- 対象フォルダから外した既存カードが表示され続ける問題を修正しました。カードは削除せず、再び対象に戻すと表示されます。
+- 子フォルダをすべて選んだときに、親フォルダ直下まで自動で対象になる問題を修正しました。
 
 ### v1.0.3
 - 実行ボタン左端に、表示中でチェックしている件数を示す丸い数字を追加しました。

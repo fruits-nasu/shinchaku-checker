@@ -804,7 +804,13 @@ function itemMatchesActivePreset(item) {
   if (!info.legacyPresetId || presets.some(preset => preset.id === info.legacyPresetId)) {
     return false;
   }
-  // 所属を判定できない旧カードは、「全て」かプリセットが1つだけのときに残す
+  // 所属情報を持つカードが対象外になった場合は、削除せず非表示にする。
+  // 所属情報のない旧カードだけ、「全て」かプリセットが1つだけのときに救済する。
+  const hasStoredAffiliation =
+    (Array.isArray(item.source_folder_ids) && item.source_folder_ids.length) ||
+    Boolean(item.source_registered) ||
+    Boolean(item.legacy_preset_id);
+  if (hasStoredAffiliation) return false;
   return (selectedPresetId === "__all__" || presets.length === 1) &&
     activePresets().some(preset => preset.types[itemContentType(item)]);
 }
@@ -4807,16 +4813,7 @@ $("folderTree").addEventListener("change", e => {
     for (const id of folderSubtreeIds(node)) folderDialogDraft.delete(id);
   } else {
     for (const id of folderSubtreeIds(node)) folderDialogDraft.add(id);
-    // 子フォルダがすべて対象になった親は、親自体も対象にする
-    let parentId = folderParentById.get(node.id);
-    while (parentId) {
-      const parent = folderNodeById.get(parentId);
-      const childFolders = parent.children;
-      if (childFolders.length && childFolders.every(child => folderCheckState(child) === "checked")) {
-        folderDialogDraft.add(parentId);
-      }
-      parentId = folderParentById.get(parentId);
-    }
+    // 親直下のブックマークは、親自体を明示的に選んだ場合だけ対象にする
   }
   renderFolderTree();
 });

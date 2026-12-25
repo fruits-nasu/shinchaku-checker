@@ -171,8 +171,19 @@ globalThis.BookmarkSync = (() => {
   function remapQueueCategories(queue, sources, channelIds) {
     channelIds = asPlainObject(channelIds);
     const categoriesByChannel = new Map();
+    const folderIdsByChannel = new Map();
+    const folderIdsByWebUrl = new Map();
     for (const source of Array.isArray(sources) ? sources : []) {
       if (!source || typeof source.url !== "string") continue;
+      const folderIds = Array.isArray(source.categoryFolderIds) &&
+        source.categoryFolderIds.length
+        ? source.categoryFolderIds
+        : (source.categoryFolderId ? [source.categoryFolderId] : []);
+      if (source.type === "non_youtube") {
+        const existing = folderIdsByWebUrl.get(source.url) || [];
+        for (const id of folderIds) if (!existing.includes(id)) existing.push(id);
+        folderIdsByWebUrl.set(source.url, existing);
+      }
       const channelId = directChannelId(source.url) || channelIds[source.url];
       if (!channelId) continue;
       if (!categoriesByChannel.has(channelId)) {
@@ -183,16 +194,31 @@ globalThis.BookmarkSync = (() => {
         ? source.categories : [source.category]) {
         if (category) categories.add(category);
       }
+      const existingFolderIds = folderIdsByChannel.get(channelId) || [];
+      for (const id of folderIds) {
+        if (!existingFolderIds.includes(id)) existingFolderIds.push(id);
+      }
+      folderIdsByChannel.set(channelId, existingFolderIds);
     }
     let changed = false;
     const updated = (Array.isArray(queue) ? queue : []).map(video => {
       if (!video || typeof video !== "object") return video;
       const categories = categoriesByChannel.get(video.channel_id);
-      if (!categories) return video;
-      const next = [...categories].sort();
-      if (JSON.stringify(next) === JSON.stringify(video.categories || [])) return video;
+      const sourceUrl = String(video.channel_id || "").startsWith("web:")
+        ? String(video.channel_id).slice(4) : "";
+      const folderIds = folderIdsByChannel.get(video.channel_id) ||
+        folderIdsByWebUrl.get(sourceUrl) || [];
+      if (!categories && !folderIds.length) return video;
+      const nextCategories = categories ? [...categories].sort() : (video.categories || []);
+      const nextFolderIds = [...new Set([
+        ...(Array.isArray(video.source_folder_ids) ? video.source_folder_ids : []),
+        ...folderIds
+      ])];
+      if (JSON.stringify(nextCategories) === JSON.stringify(video.categories || []) &&
+          JSON.stringify(nextFolderIds) ===
+            JSON.stringify(video.source_folder_ids || [])) return video;
       changed = true;
-      return { ...video, categories: next };
+      return { ...video, categories: nextCategories, source_folder_ids: nextFolderIds };
     });
     return { queue: updated, changed };
   }

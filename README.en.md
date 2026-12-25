@@ -1,4 +1,4 @@
-# New Content Checker v1.0.3
+# New Content Checker v1.0.4
 
 A Chrome extension that lets you review new videos and articles from YouTube channels and websites in your bookmark folders, and open the ones you choose in tabs. Each preset can include regular videos, YouTube Shorts, web articles, or any combination of them.
 
@@ -94,6 +94,10 @@ Bookmark folders are tracked by ID, so they stay synced even if you rename or mo
 Please use [GitHub Issues](https://github.com/fruits-nasu/shinchaku-checker/issues) for bug reports and feature requests. Do not post personal information or the contents of your bookmarks.
 
 ## Changelog
+
+### v1.0.4
+- Fixed existing cards remaining visible after their bookmark folder was removed from the targets. Cards are kept and shown again if the folder becomes a target again.
+- Fixed selecting all subfolders automatically including bookmarks directly in the parent folder.
 
 ### v1.0.3
 - Added a circled number at the left end of the action button showing how many displayed items are checked.
