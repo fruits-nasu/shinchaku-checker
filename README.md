@@ -6,6 +6,8 @@
 
 **[Chromeウェブストアからインストール](https://chromewebstore.google.com/detail/nohplibjdajonkiabjhnhocnhkflfcpm)**
 
+(ウェブストア版は現在審査中につきv1.0.3。近日中にv1.0.4に更新予定)
+
 ---
 - 操作UIを表示した画面です。対象フォルダの切り替えや各種機能にアクセスできます。
 ![操作UIを表示した新着チェッカーの画面](docs/screenshot_1.jpg)
