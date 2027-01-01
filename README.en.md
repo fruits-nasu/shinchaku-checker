@@ -6,6 +6,8 @@ A Chrome extension that lets you review new videos and articles from YouTube cha
 
 **[Install from the Chrome Web Store](https://chromewebstore.google.com/detail/nohplibjdajonkiabjhnhocnhkflfcpm)**
 
+Install from the Chrome Web Store to automatically receive the latest version.
+
 ---
 - The main screen with the controls shown. You can change which bookmark folders are checked and access other features from here.
 ![New Content Checker main screen with controls shown](docs/screenshot_en_1.jpg)
