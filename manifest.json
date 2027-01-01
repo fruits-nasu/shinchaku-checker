@@ -24,6 +24,7 @@
   },
   "manifest_version": 3,
   "name": "__MSG_appName__",
+  "short_name": "__MSG_appShortName__",
   "optional_host_permissions": [
     "http://*/*",
     "https://*/*"
@@ -33,8 +34,10 @@
     "tabs",
     "tabGroups",
     "bookmarks",
-    "declarativeNetRequestWithHostAccess"
+    "declarativeNetRequestWithHostAccess",
+    "alarms",
+    "unlimitedStorage"
   ],
-  "version": "1.0.4",
+  "version": "1.1.0",
   "default_locale": "ja"
 }

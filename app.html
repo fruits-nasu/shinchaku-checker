@@ -17,7 +17,7 @@
     --accent:#e62117;
     --primary-bg:#45454e; --primary-text:#ffffff;
     --seg-bg:rgba(0,0,0,.125); --seg-active:#ffffff;
-    --danger:#c62828; --danger-bg:rgba(230,33,23,.07);
+    --warning:#b26a00; --danger:#c62828; --danger-bg:rgba(230,33,23,.07);
     --glass:rgba(255,255,255,.84);
     --shadow-sm:0 1px 3px rgba(16,16,20,.08);
     --shadow-md:0 1px 2px rgba(16,16,20,.05),0 12px 32px -12px rgba(16,16,20,.16);
@@ -36,7 +36,7 @@
     --accent:#ff5147;
     --primary-bg:#c9c9d1; --primary-text:#1a1a1e;
     --seg-bg:rgba(255,255,255,.13); --seg-active:#4d4d57;
-    --danger:#ff7a72; --danger-bg:rgba(255,81,71,.13);
+    --warning:#ffb020; --danger:#ff7a72; --danger-bg:rgba(255,81,71,.13);
     --glass:rgba(27,27,31,.85);
     --shadow-sm:0 1px 2px rgba(0,0,0,.4);
     --shadow-md:0 1px 2px rgba(0,0,0,.4),0 12px 32px -12px rgba(0,0,0,.6);
@@ -76,6 +76,7 @@
   #status .status-line{white-space:nowrap;font-size:14px;font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums;line-height:1.35}
   #status .status-count{font-size:18px;font-weight:700;color:var(--text);letter-spacing:-.01em}
   #status .status-batches{margin-left:6px}
+  #status .status-type-hidden{margin-left:6px;font-size:13px;font-weight:500}
   #status .status-message{font-size:13px;color:var(--muted);line-height:1.35}
 
   /* ---------- buttons ---------- */
@@ -106,12 +107,12 @@
   header{padding:16px 0 0}
   body.ui-hidden #controls{display:none}
   body.ui-hidden #filterRow{display:none}
-  #filterRow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:14px;padding:9px 10px;background:var(--surface);border:1px solid var(--border);border-radius:14px;box-shadow:var(--shadow-sm)}
-  #queueSearch{flex:1 1 180px;min-width:120px;font:inherit;font-size:14px;padding:8px 12px;border:1px solid var(--border);border-radius:10px;background:var(--surface-2);color:var(--text)}
-  #channelFilter{flex:0 1 220px;min-width:130px;font:inherit;font-size:14px;padding:8px 10px;border:1px solid var(--border);border-radius:10px;background:var(--surface-2);color:var(--text)}
+  #filterRow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px;padding:14px 16px;background:var(--surface);border:1px solid var(--border);border-radius:14px;box-shadow:var(--shadow-sm)}
+  #queueSearch{flex:1 1 180px;min-width:120px;height:36px;font:inherit;font-size:14px;padding:0 12px;border:1px solid var(--border);border-radius:10px;background:var(--surface-2);color:var(--text)}
+  #channelFilter{flex:0 1 220px;min-width:130px;height:36px;font:inherit;font-size:14px;padding:0 10px;border:1px solid var(--border);border-radius:10px;background:var(--surface-2);color:var(--text)}
   #queueSearch:focus,#channelFilter:focus{outline:none;border-color:var(--accent);background:var(--surface)}
-  #clearFilter{padding:8px 13px;border-radius:10px}
-  #toggleHeld{padding:8px 13px;border-radius:10px;white-space:nowrap}
+  #clearFilter{min-height:36px;padding:0 13px;border-radius:10px}
+  #toggleHeld{min-height:36px;padding:0 13px;border-radius:10px;white-space:nowrap}
   #toggleHeld.active{background:var(--primary-bg);color:var(--primary-text);border-color:transparent;font-weight:600}
   @media (max-width:760px){#filterRow{flex-wrap:wrap}#queueSearch{flex-basis:100%}#channelFilter{flex:1 1 180px}}
   .title-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
@@ -123,29 +124,29 @@
   #stopWork:hover{background:var(--danger-bg);opacity:.82}
   .lede{color:var(--muted);font-size:13.5px;font-weight:500;line-height:1.55;margin:5px 0 0}
 
-  .panels{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px;margin-top:15px}
-  .panel{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:13px 16px 14px;box-shadow:var(--shadow-sm)}
-  .panel h2{font-size:12.5px;line-height:1.4;font-weight:600;color:var(--muted);margin:0 0 9px;display:flex;align-items:center;gap:7px}
+  .panels{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px;margin-top:12px}
+  .panel{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:14px 16px;box-shadow:var(--shadow-sm)}
+  .panel h2{font-size:12.5px;line-height:1.4;font-weight:600;color:var(--muted);margin:0;display:flex;align-items:center;gap:7px}
   .panel h2::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--muted)}
-  .panel .row{display:flex;gap:7px;flex-wrap:wrap;align-items:center}
-  .panel .row button{padding:7px 13px;font-size:13.5px;border-radius:10px}
-  .panel .note{display:block;margin-top:9px}
+  .panel .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .panel .row button{min-height:36px;padding:0 13px;font-size:13.5px;line-height:1.2;border-radius:10px}
+  .panel .note{display:block;margin:0;font-size:13.5px;line-height:1.5}
   .panel .muted{line-height:1.5}
   #bookmarkStatus{display:flex;align-items:flex-start;gap:8px}
   #checkErrors{font-size:12px;overflow-wrap:anywhere;white-space:pre-line}
   #checkErrors[hidden]{display:none}
+  #targetCountWarning[hidden]{display:none}
   #bookmarkStatus::before{content:"";width:7px;height:7px;border-radius:50%;background:#34c759;flex:none;margin-top:7px}
   #targetFolderSummary{font-weight:600;color:var(--text)}
   .check-label{display:inline-flex;align-items:center;gap:8px;font-size:13.5px;cursor:pointer;padding:2px 2px}
   /* .panel .note の display:block に上書きされないよう、パネル内のチェック行は中央揃えに戻す */
-  .panel label.check-label{display:flex;align-items:center;line-height:1.4;margin-top:6px;padding:2px}
-  .panel>label.check-label:nth-child(3){margin-top:auto;padding-top:12px}
+  .panel label.check-label{display:flex;align-items:center;min-height:36px;line-height:1.4;margin:0;padding:0 0 0 14px;align-self:flex-start}
+  /* チェックボックスの既定余白を消し、左端を上の文字列（左余白14px）にそろえる */
+  .panel label.check-label input[type="checkbox"]{margin:0}
   input[type="checkbox"],input[type="radio"]{accent-color:var(--accent);width:18px;height:18px;flex:none;cursor:pointer}
 
   /* ---------- cards ---------- */
-  #list{max-width:1920px;margin:0 auto;padding:8px 16px 40px;
-  }
-  body:not(.ui-hidden) #list{padding-top:22px}
+  #list{max-width:1920px;margin:0 auto;padding:12px 16px 40px}
   #list{display:grid;grid-template-columns:repeat(auto-fill,minmax(255px,1fr));gap:14px}
   .item{
     position:relative;display:flex;flex-direction:column;gap:0;
@@ -249,8 +250,8 @@
     .wrap{padding:0 16px}
     header{padding-top:13px}
     h1{font-size:21px}
-    .panels{grid-template-columns:1fr;gap:10px;margin-top:13px}
-    #list{padding:14px 16px 40px;grid-template-columns:repeat(auto-fill,minmax(min(255px,100%),1fr));gap:12px}
+    .panels{grid-template-columns:1fr;gap:12px;margin-top:12px}
+    #list{padding:12px 16px 40px;grid-template-columns:repeat(auto-fill,minmax(min(255px,100%),1fr));gap:12px}
   }
   @media (max-width:480px){
     .dialog-actions button{flex:1}
@@ -270,11 +271,13 @@
   #status .status-batches{margin-left:0}
   header{padding-top:13px}
   .panels{align-items:stretch}
-  .panel{display:flex;flex-direction:column;min-height:180px}
-  .panel>:nth-child(3){margin-top:auto;padding-top:9px}
-  /* 左パネルはCSV行が増えた分、下部そろえを4番目の要素（説明文）に移す */
-  .panel-folder>:nth-child(3){margin-top:9px;padding-top:0}
-  .panel-folder>:nth-child(4){margin-top:auto;padding-top:9px}
+  .panel{display:flex;flex-direction:column;gap:8px;min-height:222px}
+  /* 底の文章エリアは3行分＋間隔8pxの最小高さで上詰めにし、
+     隣のパネルと1行目の位置をそろえる。状態文が2行に折り返して
+     合計3行になっても収まり、それ以上は切り捨てずそのまま伸びる。
+     固定高さにすると長い文章が下の警告・エラー詳細と重なるため
+     最小高さにしている */
+  .panel>.panel-bottom-text{margin-top:auto;min-height:calc(13.5px*1.5*3 + 8px);display:flex;flex-direction:column;gap:8px}
   /* フィードURL指定はボタン行とShorts設定の間。ステータス文は下寄せのまま */
   dialog.dialog-box.feed-url-dialog{width:min(760px,94vw)}
   #feedUrlList{overflow:auto;border:1px solid var(--border);border-radius:16px;padding:8px;background:var(--surface-2);margin-top:10px}
@@ -294,24 +297,14 @@
   .permission-origin{color:var(--muted);font-size:12.5px;line-height:1.45;overflow-wrap:anywhere}
   #permissionDialogError{margin-top:8px;color:var(--danger);font-size:13.5px;line-height:1.55;white-space:pre-line}
   #permissionDialogError:empty{display:none}
-  /* アプリの更新確認ダイアログ */
-  #appUpdateVersions{margin-top:12px;line-height:1.8;font-size:14px;background:var(--surface-2);border-radius:14px;padding:12px 16px;font-variant-numeric:tabular-nums;white-space:pre-line}
-  #appUpdateVersions:empty{display:none}
-  .app-update-notes{margin-top:12px;max-height:220px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;
-    font-size:13.5px;line-height:1.65;color:var(--muted);border:1px solid var(--border);
-    border-radius:14px;padding:12px 16px;background:var(--surface-2)}
-  .app-update-notes[hidden],#appUpdateSteps[hidden]{display:none}
-  #appUpdateSteps{margin-top:12px}
-  #appUpdateSteps ol{margin:6px 0 0;padding-left:22px}
-  #appUpdateSteps li{margin-top:3px}
-  .app-update-privacy{margin-top:12px;font-size:12.5px}
   @media (max-width:640px){.feed-url-item{grid-template-columns:1fr}}
-  .panel-record>:nth-child(3){margin-top:9px;padding-top:0}
-  .panel-record>:nth-child(4){margin-top:auto;padding-top:9px}
-  .panel .hold-duration-row{display:flex;align-items:center;gap:8px;padding-left:13px;font-size:13.5px}
-  .hold-duration-row select{font:inherit;font-size:13.5px;padding:6px 9px;border:1px solid var(--border);border-radius:10px;background:var(--surface-2);color:var(--text)}
+  /* 文字列の開始位置をボタン内の文字（枠1px＋余白13px）にそろえる。
+     labelは文字列＋部品の幅だけにし、右の空き部分では反応させない */
+  .panel .panel-select-row{display:flex;align-items:center;gap:8px;min-height:36px;padding-left:14px;font-size:13.5px;line-height:1.4;align-self:flex-start;cursor:pointer}
+  .panel-select-row select{height:36px;font:inherit;font-size:13.5px;padding:0 9px;border:1px solid var(--border);border-radius:10px;background:var(--surface-2);color:var(--text)}
   .panel-count{margin-left:auto;font-size:12px;font-weight:600;color:var(--muted);white-space:nowrap}
-  .panel .subs-row button{padding:7px 10px}
+  .restore-replace-note{margin-top:10px;padding:10px 12px;border-radius:12px;background:var(--danger-bg);color:var(--danger);font-size:13.5px;line-height:1.6}
+  .panel .subs-row button{padding:0 10px}
   .published-date .date{min-width:10ch;text-align:right;margin-left:auto}
   .duration-badge{position:absolute;right:5px;bottom:5px;z-index:2;font-size:11px;font-weight:600;line-height:1.3;color:#fff;background:rgba(0,0,0,.75);border-radius:4px;padding:2px 5px;font-variant-numeric:tabular-nums;pointer-events:none}
   /* タイトルは最終行以外をカード幅いっぱいに伸ばし、最終行だけ
@@ -375,11 +368,12 @@
   body.lang-en .toolbar{gap:4px}
   body.lang-en #openBatch{font-size:13px;padding:6px 10px 6px 6px;line-height:1.25}body.lang-en #openBatchLabel{white-space:normal}
   body.lang-en #checkUpdatesTop{min-width:92px;font-size:13px}
-  body.lang-en .panel .row button{font-size:12.5px;padding:7px 10px}
+  body.lang-en .panel .row button{font-size:12.5px;padding:0 10px}
   body.lang-en #status{min-width:170px}
   @media (max-width:1100px){body.lang-en .toolbar{flex-wrap:wrap}}
   /* ---------- 種別フィルター・表示密度（追加分のみ） ---------- */
-  #typeFilterSwitch,#displayDensitySwitch{flex:none}
+  #typeFilterSwitch,#displayDensitySwitch{flex:none;height:36px}
+  #filterRow .seg button{height:28px;padding:0 13px}
   #displayDensitySwitch{margin-left:auto}
   #typeFilterSwitch button:disabled,#displayDensitySwitch button:disabled{opacity:.38;cursor:not-allowed}
   body.density-compact #list{grid-template-columns:repeat(auto-fill,minmax(205px,1fr));gap:10px}
@@ -422,12 +416,6 @@
   .preset-menu-check{width:15px;flex:none;text-align:center;color:var(--accent);font-weight:700}
   .preset-menu-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .preset-menu-divider{height:1px;margin:5px 7px;background:var(--border)}
-  .panel-folder>:nth-child(3){margin-top:7px;padding-top:0}
-  .panel-folder>:nth-child(4){margin-top:7px;padding-top:0}
-  .panel-folder>:nth-child(5){margin-top:auto;padding-top:9px}
-  .panel-check>:nth-child(3){margin-top:7px;padding-top:0}
-  .panel-check #checkStatus{margin-top:auto;padding-top:9px}
-  .panel-check #checkErrors{margin-top:6px;padding-top:0}
   #checkStatus{display:flex;align-items:flex-start;gap:8px}
   #checkStatus::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--accent);flex:none;margin-top:7px}
   #targetFolderNote[hidden]{display:none}
@@ -466,6 +454,17 @@
   .feed-candidate-unverified{color:var(--muted);font-weight:600}
   .feed-candidate-note{color:var(--muted);font-size:12.5px;line-height:1.55}
   @media (max-width:760px){#presetMenuLabel{max-width:110px}.preset-item{grid-template-columns:1fr}.preset-actions{justify-content:flex-start}}
+  /* アプリの更新確認ダイアログ */
+  #appUpdateVersions{margin-top:12px;line-height:1.8;font-size:14px;background:var(--surface-2);border-radius:14px;padding:12px 16px;font-variant-numeric:tabular-nums;white-space:pre-line}
+  #appUpdateVersions:empty{display:none}
+  .app-update-notes{margin-top:12px;max-height:220px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;
+    font-size:13.5px;line-height:1.65;color:var(--muted);border:1px solid var(--border);
+    border-radius:14px;padding:12px 16px;background:var(--surface-2)}
+  .app-update-notes[hidden],#appUpdateSteps[hidden]{display:none}
+  #appUpdateSteps{margin-top:12px}
+  #appUpdateSteps ol{margin:6px 0 0;padding-left:22px}
+  #appUpdateSteps li{margin-top:3px}
+  .app-update-privacy{margin-top:12px;font-size:12.5px}
 </style>
 </head>
 <body>
@@ -495,7 +494,7 @@
 <header id="controls"><div class="wrap">
   <div class="title-row">
     <h1>新着チェッカー</h1>
-    <span class="title-actions"><button id="toggleLanguage" title="Language / 言語" disabled>English</button><button id="toggleTheme">ダークモード</button><button id="resumeWork" disabled>作業再開</button><button id="stopWork" disabled>作業停止</button></span>
+    <span class="title-actions"><button id="toggleLanguage" title="Language / 言語" disabled>English</button><button id="toggleTheme">ダークモード</button><button id="resumeWork" title="取得中のチャンネル・サイトを飛ばして、残りのチェックを続ける" disabled>飛ばして続ける</button><button id="stopWork" disabled>作業停止</button></span>
   </div>
   <p class="lede">対象フォルダの新着を未確認として並べます。チェックしたものだけを開き、保留を除く表示分は全て確認済みにします。ショート動画を含めるかどうかはプリセットごとに選べます。</p>
   <div id="firstRunGuide" hidden>
@@ -504,7 +503,7 @@
   </div>
   <div class="panels">
     <section class="panel panel-folder">
-      <h2>対象フォルダ<span id="registeredChannelsCount" class="panel-count">登録チャンネル 0件</span></h2>
+      <h2>対象フォルダ<span id="registeredChannelsCount" class="panel-count">対象 0件</span></h2>
       <div class="row">
         <button id="openFolderDialog" disabled>対象フォルダ</button>
         <span id="targetFolderSummary" class="muted">読み込み中…</span>
@@ -514,8 +513,11 @@
         <button id="openSubscriptionsDialog" disabled>登録チャンネルCSV</button>
         <input id="subscriptionsFile" type="file" accept=".csv,text/csv" hidden>
       </div>
-      <span id="bookmarkStatus" class="muted note">ブックマーク未同期</span>
-      <span id="targetFolderNote" class="muted note">フォルダ名を変更・移動しても同期は続きます。</span>
+      <div class="panel-bottom-text">
+        <span id="bookmarkStatus" class="muted note">ブックマーク未同期</span>
+        <span id="targetFolderNote" class="muted note">フォルダ名を変更・移動しても同期は続きます。</span>
+      </div>
+      <span id="targetCountWarning" class="note" hidden></span>
     </section>
     <section class="panel panel-check">
       <h2>新着チェック</h2>
@@ -524,11 +526,13 @@
         <button id="allowWebAccess" disabled>対象サイトへのアクセスを許可</button>
         <button id="openFeedUrlDialog" disabled>フィードURLを指定</button>
       </div>
-      <span id="checkStatus" class="muted note">新着チェックの結果はここに表示されます。</span>
+      <div class="panel-bottom-text">
+        <span id="checkStatus" class="muted note">新着チェックの結果はここに表示されます。</span>
+      </div>
       <span id="checkErrors" class="muted note" hidden></span>
     </section>
     <section class="panel panel-record">
-      <h2>記録と表示</h2>
+      <h2>記録と表示<span id="storageUsage" class="panel-count"></span></h2>
       <div class="row">
         <button id="exportState" disabled>記録を書き出す</button>
         <button id="restoreState" disabled>記録を復元する</button>
@@ -536,13 +540,19 @@
         <button id="undo" disabled>直前のバッチを戻す</button>
         <button id="checkAppUpdate" disabled>アプリの更新を確認</button>
       </div>
-      <label class="hold-duration-row note">保留期間
+      <label class="panel-select-row note">保留期間
         <select id="holdDuration" disabled>
           <option value="next-check">次の新着チェックまで</option>
           <option value="24h" selected>24時間</option>
           <option value="3d">3日</option>
           <option value="7d">1週間</option>
           <option value="indefinite">無期限</option>
+        </select>
+      </label>
+      <label class="panel-select-row note">タブを開く順番
+        <select id="tabOpenOrder" disabled>
+          <option value="oldest" selected>古い順</option>
+          <option value="newest">新しい順</option>
         </select>
       </label>
       <label class="check-label note"><input id="groupTabs" type="checkbox" checked> 開いたタブをグループ化する</label>
@@ -556,7 +566,7 @@
     <button type="button" data-type-filter="youtube" aria-pressed="false" title="YouTube動画だけを表示" disabled>YouTube</button>
     <button type="button" data-type-filter="web" aria-pressed="false" title="Web記事だけを表示" disabled>Web記事</button>
   </div>
-  <select id="channelFilter" aria-label="チャンネルで絞り込む" disabled><option value="">全ての対象</option></select>
+  <select id="channelFilter" aria-label="チャンネル・サイトで絞り込む" disabled><option value="">全ての対象</option></select>
   <button id="toggleHeld" type="button" aria-pressed="false" disabled>保留中 0件</button>
   <button id="clearFilter" disabled>クリア</button>
   <div id="displayDensitySwitch" class="seg" role="group" aria-label="表示密度" title="表示密度（Dキーで切り替え）">
@@ -572,6 +582,7 @@
   <div id="restoreSummary"></div>
   <label class="restore-mode"><input type="radio" name="restoreMode" value="merge" checked> 今の記録と統合する（確認済み優先、片側だけの記録も残ります）</label>
   <label class="restore-mode"><input type="radio" name="restoreMode" value="replace"> ファイルの記録で置き換える（今の記録は消えます）</label>
+  <div id="restoreReplaceNote" class="restore-replace-note" hidden></div>
   <div class="dialog-actions">
     <button id="restoreCancel">キャンセル</button>
     <button id="restoreOk" class="primary">復元する</button>
@@ -580,7 +591,7 @@
 <dialog id="folderDialog" aria-labelledby="folderDialogTitle" class="dialog-box">
   <h2 id="folderDialogTitle">対象フォルダ</h2>
   <div id="folderDialogPresetName" class="muted"></div>
-  <div class="muted">チェックしたフォルダ（子フォルダ含む）が対象です。外すと次回から対象外になります（未確認は残ります）。</div>
+  <div class="muted">チェックしたフォルダ（子フォルダ含む）が対象です。外すと次回から対象外になります（未確認は残ります）。<br>対象フォルダの配下に作った新しいフォルダも自動で対象になります。</div>
   <input id="folderSearch" type="search" placeholder="フォルダ名で絞り込む">
   <div id="folderDialogError" class="muted" role="alert"></div>
   <div id="folderTree"></div>
@@ -605,7 +616,7 @@
   <div class="muted">プリセットごとに、対象フォルダ・種別と、登録チャンネルCSVを含めるかどうかを選べます。2つ以上で「全て」が表示されます。</div>
   <div id="presetList"></div>
   <div id="presetLimitNote" class="muted" role="status" hidden>プリセットは最大50件です</div>
-  <div class="muted preset-note">重なる動画・記事は、どれかのプリセットで確認済みにすると全て確認済みになります。<br>YouTube動画は「過去の動画を追加」で「確認済みの動画も含める」を選ぶと戻せます。Web記事を未確認へ戻す機能はありません。フィードから外れた記事は再取得できません。</div>
+  <div class="muted preset-note">重なる動画・記事は、どれかのプリセットで確認済みにすると全て確認済みになります。<br>ショート動画を後から含めた場合、初回は過去30日分だけが未確認に入ります。それより古い分は「過去の動画を追加」で「確認済みの動画も含める」を選ぶと戻せます。<br>YouTube動画は「過去の動画を追加」で「確認済みの動画も含める」を選ぶと戻せます。Web記事を未確認へ戻す機能はありません。フィードから外れた記事は再取得できません。</div>
   <div id="presetDialogError" role="alert"></div>
   <div class="dialog-actions">
     <button id="presetDialogClose" class="primary">閉じる</button>

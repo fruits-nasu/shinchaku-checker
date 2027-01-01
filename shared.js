@@ -371,12 +371,17 @@ globalThis.BookmarkSync = (() => {
     return result;
   }
 
-  async function syncBookmarksInner(reason = "manual") {
-    const stored = await chrome.storage.local.get([
-      "bookmarkSources", "targetFolderId", "targetFolderName",
-      "targetFolderIds", "knownFolderIds", "queue", "channelIds",
-      "presets", "selectedPresetId", "includeShorts"
-    ]);
+  async function syncBookmarksInner(reason = "manual", overrides = null) {
+    const stored = {
+      ...await chrome.storage.local.get([
+        "bookmarkSources", "targetFolderId", "targetFolderName",
+        "targetFolderIds", "knownFolderIds", "queue", "channelIds",
+        "presets", "selectedPresetId", "includeShorts"
+      ]),
+      // 対象フォルダ決定時は、設定の保存と同期結果の保存を1回にまとめる
+      // （途中で失敗して選択だけ保存済みになる部分成功を避けるため）
+      ...(overrides || {})
+    };
     const tree = await chrome.bookmarks.getTree();
     const { flat, checked, presets, selectedPresetId } = resolvePresets(tree, stored);
     const sources = collectSources(tree, checked);
@@ -407,7 +412,8 @@ globalThis.BookmarkSync = (() => {
         folderFound: folderSummary.folderCount > 0,
         total: presetSources.length,
         youtubeTotal: presetSources.filter(source =>
-          source.type !== "non_youtube" && source.type !== "invalid").length,
+          source.type !== "non_youtube" && source.type !== "invalid" &&
+          source.type !== "youtube_other").length,
         webTotal: presetSources.filter(source => source.type === "non_youtube").length
       };
     }
@@ -418,7 +424,8 @@ globalThis.BookmarkSync = (() => {
       folderCount,
       targetFolderIds: flat.filter(f => checked.has(f.id)).map(f => f.id),
       total: sources.length,
-      youtubeTotal: sources.filter(s => s.type !== "non_youtube" && s.type !== "invalid").length,
+      youtubeTotal: sources.filter(s => s.type !== "non_youtube" && s.type !== "invalid" &&
+        s.type !== "youtube_other").length,
       webTotal: sources.filter(s => s.type === "non_youtube").length,
       counts,
       presetSummaries,
@@ -503,16 +510,16 @@ globalThis.BookmarkSync = (() => {
       const preset = resolved.presets.find(item => item.id === targetId);
       if (!preset) throw new Error("編集するプリセットが見つかりません");
       preset.folderIds = [...new Set(asIdArray(folderIds))];
-      await chrome.storage.local.set({
+      // 設定だけ先に保存せず、同期結果とまとめて1回で保存する。
+      // 表示時点の既知集合を渡すと、表示中に作られた子フォルダは
+      // 同期で親が対象の場合だけ自動で対象になる。
+      return syncBookmarksInner("target-folders-changed", {
         presets: resolved.presets,
         selectedPresetId: resolved.selectedPresetId,
-        // 表示時点の既知集合を残すと、表示中に作られた子フォルダは
-        // 直後の同期で親が対象の場合だけ自動で対象になる
         knownFolderIds: Array.isArray(knownFolderIds)
           ? asIdArray(knownFolderIds)
           : resolved.flat.map(f => f.id)
       });
-      return syncBookmarksInner("target-folders-changed");
     }));
   }
 

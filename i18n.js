@@ -64,7 +64,9 @@
     "キーボードの H でも切り替えられます": "You can also press H",
     "UIを隠す": "Hide UI", "UIを表示": "Show UI",
     "ダークモード": "Dark mode", "ライトモード": "Light mode",
-    "作業再開": "Skip and continue", "作業停止": "Stop",
+    "飛ばして続ける": "Skip and continue", "作業停止": "Stop",
+    "取得中のチャンネル・サイトを飛ばして、残りのチェックを続ける":
+      "Skip the channel or site being fetched and continue checking the rest",
     "対象フォルダの新着を未確認として並べます。チェックしたものだけを開き、保留を除く表示分は全て確認済みにします。ショート動画を含めるかどうかはプリセットごとに選べます。":
       "New content from your bookmark folders appears as unreviewed. Only checked items are opened, but all displayed items except held ones are marked as reviewed. You can include or exclude YouTube Shorts for each preset.",
     "はじめに、対象フォルダを選んでください。": "First, choose a bookmark folder.",
@@ -130,19 +132,22 @@
       "GitHub is contacted only when you press this button. Your bookmarks and records are not sent.",
     "更新をダウンロード": "Download update",
     "リリースページを開く": "Open release page",
-    "閉じる": "Close",
     "更新の確認がタイムアウトしました。通信環境を確認して、もう一度お試しください。":
       "The update check timed out. Check your connection and try again.",
     "GitHubへ接続できませんでした。通信環境を確認して、もう一度お試しください。":
       "Could not connect to GitHub. Check your connection and try again.",
     "GitHubの利用制限に達したため、更新を確認できませんでした。しばらく待ってからもう一度お試しください。":
       "GitHub’s rate limit was reached, so the update could not be checked. Wait a while and try again.",
+    "閉じる": "Close",
     "GitHubで最新リリースが見つかりませんでした。":
       "The latest release was not found on GitHub.",
     "GitHubから想定外の応答が返ったため、更新を確認できませんでした。":
       "GitHub returned an unexpected response, so the update could not be checked.",
     "開いたタブをグループ化する": "Group opened tabs",
     "保留期間": "Hold for",
+    "タブを開く順番": "Tab opening order",
+    "古い順": "Oldest first",
+    "新しい順": "Newest first",
     "次の新着チェックまで": "Until next check",
     "24時間": "24 hours",
     "3日": "3 days",
@@ -190,6 +195,8 @@
     "復元する": "Restore",
     "チェックしたフォルダ（子フォルダ含む）が対象です。外すと次回から対象外になります（未確認は残ります）。":
       "Selected folders (including subfolders) are included. Clearing a checkbox excludes that folder starting with the next check (unreviewed items remain).",
+    "対象フォルダの配下に作った新しいフォルダも自動で対象になります。":
+      "New folders created inside a bookmark folder are included automatically.",
     "フォルダ名で絞り込む": "Filter by folder name",
     "決定": "OK",
     "選択中プリセットのチャンネルから過去の動画を追加します（公開日は概算です。種別はプリセット設定に従います）。Web記事はここでは追加できません。":
@@ -205,18 +212,45 @@
     "未確認に追加": "Add as unreviewed",
     "未確認はありません": "No unreviewed items",
     "この項目を開く対象として選択する": "Select this item to open",
-    "一覧": "List",
+    "一覧": "View list",
+    "チャンネル・サイトで絞り込む": "Filter by channel or site",
     "絞り込みに合う未確認はありません": "No unreviewed items match the filter",
     "検索条件を変えるか、「クリア」で絞り込みを解除してください。":
       "Change the search terms or use “Clear” to remove the filter.",
     "対象フォルダが選択されていません": "No bookmark folder selected",
+    "選択中の対象フォルダが見つかりません": "A selected bookmark folder was not found",
+    "選択中の対象フォルダが見つかりません。ブックマークで削除された可能性があります。「対象フォルダ」ボタンから選び直してください":
+      "A selected bookmark folder was not found. It may have been deleted from your bookmarks. Select a folder again using the “Bookmark folders” button.",
+    "ブックマークで削除された可能性があります。「対象フォルダ」ボタンから選び直してください。":
+      "It may have been deleted from your bookmarks. Select a folder again using the “Bookmark folders” button.",
     "「対象フォルダ」ボタンから、チェックしたいチャンネル・サイトのブックマークが入ったフォルダを選んでください。フォルダがまだない場合は、ブックマークにフォルダを作り、チャンネルの動画一覧ページやサイトをブックマークしてから指定してください。":
       "Use the “Bookmark folders” button to choose a bookmark folder containing the channels or websites you want to check. If you don’t have a folder yet, create one and add the YouTube channel pages or websites first.",
     "未確認の項目はありません": "No unreviewed items",
     "「新着チェック」で最新の動画・記事を取得できます。": "Use “Check for new content” to fetch the latest videos and articles.",
     "直前のバッチを未確認に戻しました（開いたタブは閉じていません）":
-      "Returned the last batch to unreviewed (opened tabs were not closed)",
+      "Marked the last batch as unreviewed again (opened tabs were not closed)",
     "記録を書き出しました": "Records exported",
+    "記録を書き出しました（別のタブで作業中のため、その結果は含まれていない場合があります）":
+      "Records exported (another tab is busy, so its results may not be included)",
+    "別のタブで作業中です。終わってからもう一度実行してください":
+      "Another tab is busy. Wait for it to finish, then try again.",
+    "別のタブで作業中です。終わってからもう一度「復元する」を押してください":
+      "Another tab is busy. Wait for it to finish, then press “Restore” again.",
+    "別のタブの変更が優先されました":
+      "Your change was overwritten by a change from another tab",
+    "保存できなかったため、保存済みの記録を書き出しました（画面の未保存分は含まれていません）":
+      "Could not save, so the saved records were exported (unsaved changes are not included)",
+    "記録が空になる保存を止めました（記録は消えていません）":
+      "Stopped a save that would empty your records (your records were not deleted)",
+    "置き換え復元を止めました（記録は消えていません）":
+      "Stopped a restore that would replace your records (your records were not deleted)",
+    "置き換えても、今の未確認・確認済みは消えません。":
+      "Replacing will not delete your current unreviewed or reviewed items.",
+    "ファイルの未確認と確認済みはどちらも0件です。":
+      "The file has no unreviewed or reviewed items.",
+    "ファイルの未確認は0件です。": "The file has no unreviewed items.",
+    "ファイルの確認済みは0件です。": "The file has no reviewed items.",
+    "置き換えて復元しますか？": "Replace your records with the file’s records?",
     "復元できませんでした: 記録ファイルとして読めません": "Could not restore: not a readable records file",
     "不明": "Unknown",
     "旧形式のファイルのため、未確認と確認済みだけを復元します":
@@ -236,7 +270,7 @@
     "チャンネルを選んでください": "Select a channel",
     "日付を指定してください": "Choose a date",
     "取得がタイムアウトしました": "Fetch timed out",
-    "作業を再開するため、この対象を飛ばしました": "Skipped to move to the next item",
+    "この対象を飛ばしました": "Skipped this item",
     "チャンネルIDを特定できませんでした": "Could not identify the channel ID",
     "RSSの解析に失敗しました": "Failed to parse RSS",
     "フィードの解析に失敗しました": "Failed to parse the feed",
@@ -293,6 +327,8 @@
       "Choose each preset’s bookmark folders, content types, and whether to include monitored channels (CSV). “All” appears when there are two or more presets.",
     "重なる動画・記事は、どれかのプリセットで確認済みにすると全て確認済みになります。":
       "Reviewing a video or article in one preset marks it as reviewed in all presets that include it.",
+    "ショート動画を後から含めた場合、初回は過去30日分だけが未確認に入ります。それより古い分は「過去の動画を追加」で「確認済みの動画も含める」を選ぶと戻せます。":
+      "If you include YouTube Shorts later, only Shorts from the past 30 days are added as unreviewed on the first check. Older Shorts can be added back by selecting “Include reviewed videos” in “Add older videos”.",
     "YouTube動画は「過去の動画を追加」で「確認済みの動画も含める」を選ぶと戻せます。Web記事を未確認へ戻す機能はありません。フィードから外れた記事は再取得できません。":
       "To return YouTube videos to unreviewed, select “Include reviewed videos” in “Add older videos”. Web articles cannot be marked as unreviewed again, and articles no longer in the feed cannot be fetched again.",
     "プリセットがありません。": "There are no presets.",
@@ -423,6 +459,19 @@
   }
   // 複合文（接尾辞・一覧・日時を含むもの）を構造ごとに訳す
   function translateComposite(text) {
+    // 状態行の末尾に付く未許可・対象外の注記は、本文と分けて訳す
+    const suffixMatch = text.match(
+      /^(.*?)(?:／アクセス未許可のサイトが(\d+)件あります)?(?:／チャンネル形式でないYouTubeブックマークが(\d+)件あるため対象外です)?$/);
+    if (suffixMatch && (suffixMatch[2] || suffixMatch[3]) && suffixMatch[1]) {
+      const base = translateTextInner(suffixMatch[1], false);
+      return base +
+        (suffixMatch[2]
+          ? ` / Access not yet allowed for ${plural(suffixMatch[2], "site", "sites")}`
+          : "") +
+        (suffixMatch[3]
+          ? ` / ${plural(suffixMatch[3], "YouTube bookmark is", "YouTube bookmarks are")} excluded because ${Number(suffixMatch[3]) === 1 ? "it is not a channel page" : "they are not channel pages"}`
+          : "");
+    }
     let m = text.match(/^(新着チェック済み?|作業を停止しました)(?:[：:]\s*)?(?:(\d+)件を追加しました|(\d+)件追加)(?:／取得に失敗した対象が(\d+)件あります（次回チェックで再取得します）)?$/);
     if (m) {
       const head = m[1] === "作業を停止しました" ? "Stopped" : "New content check complete";
@@ -453,7 +502,7 @@
     }
     m = text.match(/^保存に失敗しました: (.+?)（タブ(\d+)件は開き済みです。再実行すると重複するので注意してください）(?:／失敗: (.+))?$/s);
     if (m) {
-      return `Failed to save: ${m[1]} (${plural(m[2], "tab is", "tabs are")} already open; ` +
+      return `Failed to save: ${translateKnownMessage(m[1])} (${plural(m[2], "tab is", "tabs are")} already open; ` +
         `running again will duplicate ${Number(m[2]) === 1 ? "it" : "them"})` +
         (m[3] ? ` / Failed: ${translateListItems(m[3])}` : "");
     }
@@ -470,15 +519,20 @@
         [/^未確認 (\d+)件$/, n => `Unreviewed ${n}`],
         [/^確認済み (\d+)件$/, n => `Reviewed ${n}`],
         [/^既知記録 (\d+)件$/, n => `Known records ${n}`],
-        [/^プリセット (\d+)件$/, n => plural(n, "Preset", "Presets")],
-        [/^対象フォルダ (\d+)件$/, n => plural(n, "Bookmark folder", "Bookmark folders")],
-        [/^登録チャンネル (\d+)件$/, n => plural(n, "Monitored channel", "Monitored channels")]
+        [/^プリセット (\d+)件$/, n => `${Number(n) === 1 ? "Preset" : "Presets"} ${n}`],
+        [/^対象フォルダ (\d+)件$/, n => `${Number(n) === 1 ? "Bookmark folder" : "Bookmark folders"} ${n}`],
+        [/^登録チャンネル (\d+)件$/, n => `${Number(n) === 1 ? "Monitored channel" : "Monitored channels"} ${n}`]
       ];
       const parts = text.split("／");
-      const translated = parts.map(part => {
+      const translated = parts.map((part, index) => {
         for (const [re, format] of segmentPatterns) {
           const seg = part.match(re);
-          if (seg) return format(seg[1]);
+          if (seg) {
+            const label = format(seg[1]);
+            // 複合文の途中ではラベルの頭文字を小文字にする
+            return index > 0 && label.startsWith("Monitored")
+              ? "m" + label.slice(1) : label;
+          }
         }
         return null;
       });
@@ -487,15 +541,20 @@
     return null;
   }
   const PATTERNS = [
+    [/^GitHubへの問い合わせに失敗しました（HTTP (\d+)）。$/,
+      "The request to GitHub failed (HTTP $1)."],
     [/^プリセット[：:]\s*(.+)$/, m => `Preset: ${m[1] === "全て" ? "All" : m[1] === "プリセットなし" ? "No presets" : m[1]}`],
     [/^プリセット名: (.+)$/, "Preset name: $1"],
+    [/^チェック対象が(\d+)件あります（未解決分を含む概算です）。短時間に多くのアクセスが発生するため、YouTubeやWebサイトから一時的にブロックされる可能性が高くなります。$/,
+      "You have about $1 items to check (including channels not yet resolved). Checking them will generate many requests in a short time, so YouTube or websites are more likely to temporarily block you."],
+    [/^チェック対象が(\d+)件あります（未解決分を含む概算です）。短時間に多くのアクセスが発生するため、YouTubeやWebサイトから一時的にブロックされる可能性があります。$/,
+      "You have about $1 items to check (including channels not yet resolved). Checking them will generate many requests in a short time, so YouTube or websites may temporarily block you."],
     [/^未確認 (\d+)件／確認済み (\d+)件／既知記録 (\d+)件／プリセット (\d+)件／対象フォルダ (\d+)件／登録チャンネル (\d+)件$/,
-      m => `Unreviewed ${m[1]} / Reviewed ${m[2]} / Known records ${m[3]} / ${plural(m[4], "Preset", "Presets")} / ${plural(m[5], "Bookmark folder", "Bookmark folders")} / ${plural(m[6], "Monitored channel", "Monitored channels")}`],
+      m => `Unreviewed ${m[1]} / Reviewed ${m[2]} / Known records ${m[3]} / ${Number(m[4]) === 1 ? "Preset" : "Presets"} ${m[4]} / ${Number(m[5]) === 1 ? "Bookmark folder" : "Bookmark folders"} ${m[5]} / ${Number(m[6]) === 1 ? "monitored channel" : "monitored channels"} ${m[6]}`],
     [/^統合する場合、プリセット上限により(\d+)件は統合されません$/,
       m => `If you merge, ${plural(m[1], "preset", "presets")} will be left out due to the preset limit`],
     [/^登録チャンネルCSVとして読めませんでした（チャンネルIDが見つかりません）$/,
       "Could not read the channel subscriptions CSV (no channel IDs found)"],
-    [/^GitHubへの問い合わせに失敗しました（HTTP (\d+)）。$/, "The request to GitHub failed (HTTP $1)."],
     [/^チェックした内容を開いて、この(\d+)件を確認済みにする（開く(\d+)件）$/, m => `${Number(m[1]) === 1 ? "Open checked items and mark this 1 item as reviewed" : `Open checked items and mark these ${m[1]} items as reviewed`} (${plural(m[2], "item", "items")} to open)`],
     [/^チェックした内容を開いて、この(\d+)件を確認済みにする$/, m => Number(m[1]) === 1 ? "Open checked items and mark this 1 item as reviewed" : `Open checked items and mark these ${m[1]} items as reviewed`],
     [/^開く(\d+)件$/, m => `${plural(m[1], "item", "items")} to open`],
@@ -514,7 +573,7 @@
     [/^保留しました（3日）$/, "Held for 3 days"],
     [/^保留しました（1週間）$/, "Held for 1 week"],
     [/^保留しました（無期限）$/, "Held with no time limit"],
-    [/^保留を保存できませんでした: (.+)$/, "Could not save the hold: $1"],
+    [/^保留を保存できませんでした: (.+)$/, m => `Could not save the hold: ${translateKnownMessage(m[1])}`],
     [/^保留[：:]\s*次のチェックまで$/, "Held: until next check"],
     [/^保留[：:]\s*無期限$/, "Held: no time limit"],
     [/^保留[：:]\s*あと(\d+)分$/, m => `Held: ${plural(m[1], "minute", "minutes")} left`],
@@ -523,30 +582,61 @@
     [/^\(絞り込み中・残り(\d+)バッチ\)$/, m => `(filtered · ${plural(m[1], "batch", "batches")} left)`],
     [/^\(残り(\d+)バッチ\)$/, m => `(${plural(m[1], "batch", "batches")} left)`],
     [/^新着チェック済み?[：:]\s*(\d+)件を追加しました$/, m => `New content check complete: added ${plural(m[1], "item", "items")}`],
-    [/^新着チェック済み?[：:]\s*(?!.*／取得に失敗した対象が)(.+)$/, "New content check complete: $1"],
+    [/^新着チェック済み?[：:]\s*(?!.*／取得に失敗した対象が)(.+)$/, m => `New content check complete: ${translateKnownMessage(m[1])}`],
     [/^(\d+)件を追加しました$/, m => `Added ${plural(m[1], "item", "items")}`],
+    [/^対象 (\d+)件（フォルダ(\d+)件・CSV (\d+)件）$/,
+      m => `${plural(m[1], "target", "targets")} (${m[2]} from folders, ${m[3]} from CSV)`],
+    [/^対象 (\d+)件（フォルダ(\d+)件）$/,
+      m => `${plural(m[1], "target", "targets")} (${m[2]} from folders)`],
+    [/^対象 (\d+)件（CSV (\d+)件）$/,
+      m => `${plural(m[1], "target", "targets")} (${m[2]} from CSV)`],
+    [/^対象 (\d+)件$/, m => plural(m[1], "target", "targets")],
     [/^登録チャンネル (\d+)件$/, "Monitored channels: $1"],
     [/^登録チャンネル(\d+)件$/, "Monitored channels: $1"],
-    [/^ブックマーク同期に失敗しました: (.+)$/, "Bookmark sync failed: $1"],
-    [/^読み込みに失敗しました: (.+)（ページを再読み込みしてください）$/, "Failed to load: $1 (reload the page)"],
-    [/^読み込みに失敗しました: (.+)$/, "Failed to load: $1"],
+    [/^ブックマーク同期に失敗しました: (.+)$/, m => `Bookmark sync failed: ${translateKnownMessage(m[1])}`],
+    [/^読み込みに失敗しました: (.+)（ページを再読み込みしてください）$/, m => `Failed to load: ${translateKnownMessage(m[1])} (reload the page)`],
+    [/^読み込みに失敗しました: (.+)$/, m => `Failed to load: ${translateKnownMessage(m[1])}`],
     [/^タブを開けませんでした（(.+)）: (.+)$/, m => `Could not open tab (${m[1]}): ${translateKnownMessage(m[2])}`],
     [/^タブをグループ化できませんでした: (.+)$/, m => `Could not group tabs: ${translateKnownMessage(m[1])}`],
-    [/^保存に失敗しました: (.+)（タブ(\d+)件は開き済みです。再実行すると重複するので注意してください）$/, m => `Failed to save: ${m[1]} (${plural(m[2], "tab is", "tabs are")} already open; running again will duplicate ${Number(m[2]) === 1 ? "it" : "them"})`],
+    [/^保存に失敗しました: (.+)（タブ(\d+)件は開き済みです。再実行すると重複するので注意してください）$/, m => `Failed to save: ${translateKnownMessage(m[1])} (${plural(m[2], "tab is", "tabs are")} already open; running again will duplicate ${Number(m[2]) === 1 ? "it" : "them"})`],
     [/^(\d+)件を開きました。この(\d+)件を確認済みにしました$/, m => `Opened ${plural(m[1], "item", "items")} and marked ${Number(m[2]) === 1 ? "this 1 item" : `these ${m[2]} items`} as reviewed`],
     [/^／失敗(\d+)件: (.+)$/, m => ` / ${m[1]} failed: ${translateListItems(m[2])}`],
     [/^／失敗: (.+)$/, m => ` / Failed: ${translateListItems(m[1])}`],
-    [/^直前のバッチを戻せませんでした: (.+)$/, "Could not undo the last batch: $1"],
-    [/^復元できませんでした: (.+)$/, "Could not restore: $1"],
+    [/^直前のバッチを戻せませんでした: (.+)$/, m => `Could not undo the last batch: ${translateKnownMessage(m[1])}`],
+    [/^復元できませんでした: JSONとして読めません（ファイルが壊れているか、記録ファイルではありません）$/,
+      "Could not restore: the file could not be read as JSON (it may be corrupted or may not be a records file)"],
+    [/^復元できませんでした: 中身が空です$/,
+      "Could not restore: the file is empty"],
+    [/^復元できませんでした: 未確認カードの形式が正しくありません$/,
+      "Could not restore: the unreviewed items are not in a valid format"],
+    [/^復元できませんでした: 記録ファイルの形式ではありません$/,
+      "Could not restore: the file is not in records file format"],
+    [/^復元できませんでした: 記録データ（state）がありません$/,
+      "Could not restore: records data (state) is missing"],
+    [/^復元できませんでした: (queue|processed|lastBatch) の形式が正しくありません$/,
+      "Could not restore: $1 is not in a valid format"],
+    [/^復元できませんでした: (queue|processed|lastBatch) の中身が正しくありません（URLや項目の型を確認してください）$/,
+      "Could not restore: the contents of $1 are not in a valid format (check URLs and item types)"],
+    [/^復元できませんでした: プリセットの形式が正しくありません$/,
+      "Could not restore: the presets are not in a valid format"],
+    [/^復元できませんでした: 形式バージョン（formatVersion）が正しくありません$/,
+      "Could not restore: the format version (formatVersion) is not valid"],
+    [/^復元できませんでした: 記録データの項目形式が正しくありません$/,
+      "Could not restore: some record fields are not in a valid format"],
+    [/^復元できませんでした: 旧形式の記録の中身が正しくありません$/,
+      "Could not restore: the old-format records are not valid"],
+    [/^復元できませんでした: このアプリの記録ファイルではありません$/,
+      "Could not restore: this is not a records file for this app"],
+    [/^復元できませんでした: (.+)$/, m => `Could not restore: ${translateKnownMessage(m[1])}`],
     [/^書き出し日時: (.+)$/, m => `Exported: ${m[1] === "不明" ? "Unknown" : normalizeDateTimeText(m[1])}`],
     [/^未確認 (\d+)件／確認済み (\d+)件／既知記録 (\d+)件／対象フォルダ (\d+)件／登録チャンネル (\d+)件$/,
-      m => `Unreviewed ${m[1]} / Reviewed ${m[2]} / Known records ${m[3]} / ${plural(m[4], "Bookmark folder", "Bookmark folders")} / ${plural(m[5], "Monitored channel", "Monitored channels")}`],
+      m => `Unreviewed ${m[1]} / Reviewed ${m[2]} / Known records ${m[3]} / ${Number(m[4]) === 1 ? "Bookmark folder" : "Bookmark folders"} ${m[4]} / ${Number(m[5]) === 1 ? "monitored channel" : "monitored channels"} ${m[5]}`],
     [/^見つからなかった対象フォルダが(\d+)件あります（その分は復元されません）$/,
       m => `${plural(m[1], "bookmark folder was", "bookmark folders were")} not found (${Number(m[1]) === 1 ? "it" : "those"} will not be restored)`],
-    [/^設定を保存できませんでした: (.+)$/, "Could not save settings: $1"],
-    [/^選択状態を保存できませんでした: (.+)$/, "Could not save the selection: $1"],
+    [/^設定を保存できませんでした: (.+)$/, m => `Could not save settings: ${translateKnownMessage(m[1])}`],
+    [/^選択状態を保存できませんでした: (.+)$/, m => `Could not save the selection: ${translateKnownMessage(m[1])}`],
     [/^アクセス許可は完了しましたが、記録を保存できませんでした: (.+)$/,
-      "Access was allowed, but the records could not be saved: $1"],
+      m => `Access was allowed, but the records could not be saved: ${translateKnownMessage(m[1])}`],
     [/^(.+): 最新記事が90日以上前のフィードです（最新記事は(\d+)年(\d+)月(\d+)日）$/,
       m => `${m[1]}: The feed’s latest article is over 90 days old (latest article: ${isoDate(m[2], m[3], m[4])})`],
     [/^登録チャンネルを取り込みました: (\d+)件（新規(\d+)件・除外(\d+)件）。次回の新着チェックから対象になります$/,
@@ -555,10 +645,10 @@
         `${Number(m[1]) === 1 ? "It" : "They"} will be included from the next check.`],
     [/^登録チャンネル(\d+)件の巡回を解除しますか？\n次回の新着チェックから対象外になります。すでにある未確認は残ります。$/,
       m => `Stop monitoring ${plural(m[1], "channel", "channels")}?\n${Number(m[1]) === 1 ? "It" : "They"} will be excluded starting with the next check. Existing unreviewed items remain.`],
-    [/^登録チャンネルの巡回を解除できませんでした: (.+)$/, "Could not stop monitoring channels: $1"],
+    [/^登録チャンネルの巡回を解除できませんでした: (.+)$/, m => `Could not stop monitoring channels: ${translateKnownMessage(m[1])}`],
     [/^登録チャンネル(\d+)件の巡回を解除しました$/, m => `Stopped monitoring ${plural(m[1], "channel", "channels")}`],
-    [/^登録チャンネルCSVを取り込めませんでした: (.+)$/, "Could not import the channel subscriptions CSV: $1"],
-    [/^記録を書き出せませんでした: (.+)$/, "Could not export records: $1"],
+    [/^登録チャンネルCSVを取り込めませんでした: (.+)$/, m => `Could not import the channel subscriptions CSV: ${translateKnownMessage(m[1])}`],
+    [/^記録を書き出せませんでした: (.+)$/, m => `Could not export records: ${translateKnownMessage(m[1])}`],
     [/^対象フォルダは未選択です。登録チャンネル(\d+)件が新着チェックの対象です$/,
       m => `No bookmark folder selected. ${plural(m[1], "monitored channel", "monitored channels")} will be checked.`],
     [/^対象フォルダが選択されていません。「対象フォルダ」ボタンから選んでください$/,
@@ -573,32 +663,34 @@
     [/^Webサイトの新着チェック中… (\d+) \/ (\d+) サイト$/, m => `Checking websites for new content… ${m[1]} / ${plural(m[2], "site", "sites")}`],
     [/^／取得に失敗した対象が(\d+)件あります（次回チェックで再取得します）$/,
       m => ` / ${plural(m[1], "source", "sources")} failed to fetch (will retry on the next check)`],
-    [/^取得失敗の詳細: (.+)$/, "Fetch failure details: $1"],
+    [/^取得失敗の詳細: (.+)$/, m => `Fetch failure details: ${translateListItems(m[1])}`],
     [/^、ほか(\d+)件$/, ", and $1 more"],
     [/^チャンネルIDを確認中…（(\d+)件）$/, m => `Confirming channel IDs… (${plural(m[1], "source", "sources")})`],
     [/^新着チェック中… (\d+) \/ (\d+) チャンネル$/, m => `Checking for new content… ${m[1]} / ${plural(m[2], "channel", "channels")}`],
     [/^動画の長さを取得中… (\d+) \/ (\d+)件$/, m => `Fetching video lengths… ${m[1]} / ${plural(m[2], "video", "videos")}`],
     [/^新着チェック済み?: (\d+)件追加$/, m => `New content check complete: added ${plural(m[1], "item", "items")}`],
     [/^作業を停止しました: (\d+)件追加$/, m => `Stopped: added ${plural(m[1], "item", "items")}`],
-    [/^新着チェックに失敗しました: (.+)$/, "New content check failed: $1"],
-    [/^対象フォルダを開けませんでした: (.+)$/, "Could not open bookmark folders: $1"],
-    [/^対象フォルダを決定できませんでした: (.+)$/, "Could not save bookmark folders: $1"],
+    [/^新着チェックに失敗しました: (.+)$/, m => `New content check failed: ${translateKnownMessage(m[1])}`],
+    [/^対象フォルダを開けませんでした: (.+)$/, m => `Could not open bookmark folders: ${translateKnownMessage(m[1])}`],
+    [/^対象フォルダを決定できませんでした: (.+)$/, m => `Could not save bookmark folders: ${translateKnownMessage(m[1])}`],
     [/^対象フォルダを変更しました（(.+)／YouTube (\d+)件・Web (\d+)件）$/,
       m => `Bookmark folders changed (${translateFolderSummary(m[1])} / YouTube ${m[2]}, Web ${m[3]})`],
     [/^ブックマークを同期しました（YouTube (\d+)件・Web (\d+)件）$/, "Bookmarks synced (YouTube $1, Web $2)"],
     [/^ブックマークを同期しました（YouTube (\d+)件）$/, m => `Bookmarks synced (YouTube ${plural(m[1], "source", "sources")})`],
-    [/^アクセス許可を要求できませんでした: (.+)$/, "Could not request access permission: $1"],
+    [/^アクセス許可を要求できませんでした: (.+)$/, m => `Could not request access permission: ${translateKnownMessage(m[1])}`],
     [/^アクセス許可を確認しました（アクセス先 (\d+)件）$/, m => `Site access confirmed (${plural(m[1], "site", "sites")})`],
     [/^RSSフィードが見つかりませんでした（(.+)）$/, m => `RSS feed not found (${translateKnownMessage(m[1])})`],
     [/^フィードの取得に失敗しました（HTTP (\d+)）$/, "Failed to fetch the feed (HTTP $1)"],
     [/^フィードの取得に失敗しました（(.+)）$/, m => `Failed to fetch the feed (${translateKnownMessage(m[1])})`],
     [/^RSSフィードが見つかりませんでした$/, "RSS feed not found"],
+    [/^カテゴリ「(.+)」に一致する記事がフィードにありません（カテゴリ専用フィードを指定してください）$/,
+      "No articles in the feed match the category “$1” (specify a feed for this category)"],
     [/^自動発見: (.+)$/, "Auto-discovered: $1"],
     [/^自動発見できていません$/, "Not auto-discovered"],
     [/^(.+)のフィードURL$/, "Feed URL for $1"],
     [/^フィードURLを指定しました（(\d+)件）$/, m => `Feed URLs specified for ${plural(m[1], "site", "sites")}`],
-    [/^フィードURLを保存できませんでした: (.+)$/, "Could not save feed URLs: $1"],
-    [/^フィードURL指定を開けませんでした: (.+)$/, "Could not open feed URL settings: $1"],
+    [/^フィードURLを保存できませんでした: (.+)$/, m => `Could not save feed URLs: ${translateKnownMessage(m[1])}`],
+    [/^フィードURL指定を開けませんでした: (.+)$/, m => `Could not open feed URL settings: ${translateKnownMessage(m[1])}`],
     [/^手動指定フィードの取得に失敗しました（HTTP (\d+)）$/, "Failed to fetch the specified feed (HTTP $1)"],
     [/^手動指定フィードの取得に失敗しました（(.+)）$/, m => `Failed to fetch the specified feed (${translateKnownMessage(m[1])})`],
     [/^（(.+)頃まで取得済み）$/, m => `(fetched back to about ${normalizeDateTimeText(m[1])})`],
@@ -609,9 +701,9 @@
     [/^／エラー (\d+)件（(.+)）$/, m => ` / ${plural(m[1], "error", "errors")} (${translateListItems(m[2])})`],
     [/^(\d+)件を追加します。動画の長さの取得に数分かかる場合があります。続けますか？$/,
       m => `Add ${plural(m[1], "item", "items")}? Fetching video lengths may take a few minutes. Continue?`],
-    [/^追加できませんでした: (.+)$/, "Could not add: $1"],
+    [/^追加できませんでした: (.+)$/, m => `Could not add: ${translateKnownMessage(m[1])}`],
     [/^過去の動画(\d+)件を未確認に追加しました$/, m => `Added ${plural(m[1], "older video", "older videos")} as unreviewed`],
-    [/^過去の動画を追加を開けませんでした: (.+)$/, "Could not open “Add older videos”: $1"],
+    [/^過去の動画を追加を開けませんでした: (.+)$/, m => `Could not open “Add older videos”: ${translateKnownMessage(m[1])}`],
     [/^(.+) ほか(\d+)フォルダ$/, m => `${m[1]} and ${plural(m[2], "more folder", "more folders")}`],
     [/^YouTube確認 (.+)$/, "YouTube check $1"],
     [/^(.+): http\/https以外のURLのため取得できません$/,
@@ -631,9 +723,9 @@
     [/^対象フォルダ (\d+)件$/, m => plural(m[1], "bookmark folder", "bookmark folders")],
     [/^プリセットを保存できませんでした: プリセットは最大50件です$/,
       "Could not save the preset: The maximum number of presets is 50"],
-    [/^プリセットを保存できませんでした: (.+)$/, "Could not save the preset: $1"],
-    [/^プリセットを切り替えられませんでした: (.+)$/, "Could not switch presets: $1"],
-    [/^候補を探せませんでした: (.+)$/, "Could not find candidates: $1"],
+    [/^プリセットを保存できませんでした: (.+)$/, m => `Could not save the preset: ${translateKnownMessage(m[1])}`],
+    [/^プリセットを切り替えられませんでした: (.+)$/, m => `Could not switch presets: ${translateKnownMessage(m[1])}`],
+    [/^候補を探せませんでした: (.+)$/, m => `Could not find candidates: ${translateKnownMessage(m[1])}`],
     [/^最新記事 (\d{4})[-/](\d{2})[-/](\d{2})／(\d+)件／(.+)$/,
       m => `Latest article ${m[1]}-${m[2]}-${m[3]} / ${plural(m[4], "item", "items")} / ${m[5]}`],
     [/^最新記事の日付なし／(\d+)件／(.+)$/,
@@ -647,6 +739,73 @@
       "RSS feed not found. You can find candidates from “Specify feed URLs”."],
     [/^(.+): (URLの形式が正しくありません|http:\/\/ または https:\/\/ で始まるURLを入力してください|ユーザー名・パスワード入りのURLは指定できません)$/,
       m => `${m[1]}: ${DICT[m[2]] || m[2]}`],
+    [/^未確認と確認済みの記録が(\d+)件ありますが、この保存で0件になります。\n記録がすべて消えますが、保存しますか？$/,
+      m => `${Number(m[1]) === 1
+        ? "There is 1 record in total (unreviewed or reviewed)"
+        : `There are ${m[1]} records in total (unreviewed or reviewed)`}, but this save would reduce that number to 0.\nAll of these records will be deleted. Save anyway?`],
+    [/^保存容量 (.+)$/, "Storage used: $1"],
+    [/^置き換えると、今の未確認(\d+)件・確認済み(\d+)件が消えます。$/,
+      m => `Replacing will delete your current ${plural(m[1], "unreviewed item", "unreviewed items")} and ${plural(m[2], "reviewed item", "reviewed items")}.`],
+    [/^置き換えると、今の未確認(\d+)件が消えます。ファイルに無い確認済みは残ります。$/,
+      m => `Replacing will delete your current ${plural(m[1], "unreviewed item", "unreviewed items")}. Reviewed items are not in the file and will be kept.`],
+    [/^置き換えると、今の確認済み(\d+)件が消えます。ファイルに無い未確認は残ります。$/,
+      m => `Replacing will delete your current ${plural(m[1], "reviewed item", "reviewed items")}. Unreviewed items are not in the file and will be kept.`],
+    [/^プレビュー後に今の記録が変わりました（今の未確認(\d+)件・確認済み(\d+)件）。$/,
+      m => `Your records changed after the preview (now ${plural(m[1], "unreviewed item", "unreviewed items")} and ${plural(m[2], "reviewed item", "reviewed items")}).`],
+    [/^この復元で未確認と確認済みの記録の合計が(\d+)件から0件になります。$/,
+      m => `This restore would reduce your total number of unreviewed and reviewed records from ${m[1]} to 0.`],
+    [/^種別設定で非表示の未確認が(\d+)件あります$/,
+      m => Number(m[1]) === 1
+        ? "1 unreviewed item is hidden by type settings"
+        : `${m[1]} unreviewed items are hidden by type settings`],
+    [/^種別設定で非表示の保留中が(\d+)件あります$/,
+      m => Number(m[1]) === 1
+        ? "1 held item is hidden by type settings"
+        : `${m[1]} held items are hidden by type settings`],
+    [/^(.+)のフィードが読めなかったため、別のフィードを使いました$/,
+      "Could not read the feed for $1, so a different feed was used"],
+    [/^別のフィードを使ったサイトがほか(\d+)件あります$/,
+      m => `A different feed was used for ${plural(m[1], "more site", "more sites")}`],
+    [/^直前のバッチ(\d+)件を未確認に戻しました（開いたタブは閉じていません）$/,
+      m => `Marked the last batch of ${plural(m[1], "item", "items")} as unreviewed again (opened tabs were not closed)`],
+    [/^(.+): フィードが空でした（新着なしとして扱います）$/,
+      "$1: The feed was empty (treated as no new content)"],
+    [/^フィードが空だったサイトがほか(\d+)件あります$/,
+      m => `The feed was empty for ${plural(m[1], "more site", "more sites")}`],
+    [/^(.+): チャンネル形式でないYouTubeブックマークのため対象外です（チャンネルページをブックマークしてください）$/,
+      "$1: Excluded because this YouTube bookmark is not a channel page (bookmark the channel page instead)"],
+    [/^対象外のYouTubeブックマークがほか(\d+)件あります$/,
+      m => `${plural(m[1], "more YouTube bookmark is", "more YouTube bookmarks are")} excluded`],
+    [/^チャンネル形式でないYouTubeブックマークのため対象外です$/,
+      "Excluded because this YouTube bookmark is not a channel page"],
+    [/^アクセス未許可のサイト: (.+)（「対象サイトへのアクセスを許可」を押してください）$/,
+      "Sites without access permission: $1 (press “Allow site access”)"],
+    [/^「新着チェック」で最新の動画・記事を取得できます。対象外・種別設定などで非表示の未確認が(\d+)件あります。$/,
+      m => `Use “Check for new content” to fetch the latest videos and articles. ${plural(m[1], "unreviewed item is", "unreviewed items are")} not shown (excluded or hidden by type settings).`],
+    [/^ブックマークで削除された可能性があります。「対象フォルダ」ボタンから選び直してください。非表示の未確認が(\d+)件あります。$/,
+      m => `It may have been deleted from your bookmarks. Select a folder again using the “Bookmark folders” button. ${plural(m[1], "unreviewed item is", "unreviewed items are")} not shown.`],
+    [/^非表示の未確認が(\d+)件あります。$/,
+      m => `${plural(m[1], "unreviewed item is", "unreviewed items are")} not shown.`],
+    [/^「プリセットを管理」からプリセットを作成してください。未確認・確認済み記録は消えていません。非表示の未確認が(\d+)件あります。$/,
+      m => `Create a preset from “Manage presets”. Your unreviewed and reviewed records are still saved. ${plural(m[1], "unreviewed item is", "unreviewed items are")} hidden.`],
+    [/^統合後の見込み: 未確認(\d+)件・確認済み(\d+)件・既知記録(\d+)件。設定は今のままです（置き換えではファイルの設定に戻ります）。$/,
+      m => `After merging: ${plural(m[1], "unreviewed item", "unreviewed items")}, ${plural(m[2], "reviewed item", "reviewed items")}, and ${plural(m[3], "known record", "known records")}. Settings stay as they are (replacing restores the file’s settings).`],
+    [/^設定は今のままです（置き換えではファイルの設定に戻ります）。$/,
+      "Settings stay as they are (replacing restores the file’s settings)."],
+    [/^設定だけのファイルです（統合では設定は今のまま、置き換えではファイルの設定に戻ります）$/,
+      "This file contains settings only (merging keeps your current settings; replacing restores the file’s settings)"],
+    [/^新しい形式（formatVersion (\d+)）のファイルです。一部の項目は復元されない場合があります$/,
+      "This file uses a newer format (formatVersion $1). Some items may not be restored."],
+    [/^置き換えると、今の未確認(\d+)件・確認済み(\d+)件が消えます。設定はファイルの設定に戻ります。$/,
+      m => `Replacing will delete your current ${plural(m[1], "unreviewed item", "unreviewed items")} and ${plural(m[2], "reviewed item", "reviewed items")}. Replacing restores the file’s settings.`],
+    [/^置き換えると、今の未確認(\d+)件が消えます。ファイルに無い確認済みは残ります。設定はファイルの設定に戻ります。$/,
+      m => `Replacing will delete your current ${plural(m[1], "unreviewed item", "unreviewed items")}. Reviewed items are not in the file and will be kept. Replacing restores the file’s settings.`],
+    [/^置き換えると、今の確認済み(\d+)件が消えます。ファイルに無い未確認は残ります。設定はファイルの設定に戻ります。$/,
+      m => `Replacing will delete your current ${plural(m[1], "reviewed item", "reviewed items")}. Unreviewed items are not in the file and will be kept. Replacing restores the file’s settings.`],
+    [/^置き換えても、今の未確認・確認済みは消えません。設定はファイルの設定に戻ります。$/,
+      "Replacing will not delete your current unreviewed or reviewed items. Replacing restores the file’s settings."],
+    [/^起動時の設定保存に失敗しました: (.+)$/,
+      m => `Could not save settings at startup: ${translateKnownMessage(m[1])}`],
   ];
 
   const FRAGMENT_PATTERNS = [
@@ -714,7 +873,7 @@
   // 利用者データ（タイトル・チャンネル名・フォルダ名）は変換しない。
   // 合成ラベルだけは例外として変換する。
   // 過去の動画を追加の行は、チャンネル名だけを除外し「○○頃まで取得済み」等の注記は変換する。
-  const SKIP_SELECTOR = ".title,.channel-name,.folder-name,.backfill-channel-name,.backfill-category-name,.feed-site-name,.feed-site-category,.feed-site-url,.permission-site-name,.permission-origin,.channel-filter-option,.preset-menu-name,#presetMenuLabel,.preset-name-input,.feed-candidate-title,.app-update-notes,#toggleLanguage";
+  const SKIP_SELECTOR = ".title,.channel-name,.folder-name,.backfill-channel-name,.backfill-category-name,.feed-site-name,.feed-site-category,.feed-site-url,.permission-site-name,.permission-origin,.channel-filter-option,.preset-menu-name,#presetMenuLabel,.preset-name-input,.feed-candidate-title,#toggleLanguage";
   // 利用者データ断片を含む複合メッセージは、全体パターンだけで変換し断片置換しない
   const NO_FRAGMENT_SELECTOR = ".status-message,#bookmarkStatus,#checkStatus,#checkErrors,#feedUrlDialogError,#folderDialogError,#backfillResult,#restoreSummary,#presetDialogError,#subscriptionsDialogError,.feed-candidate-status,.feed-candidate-meta";
   function isSkipped(node) {
@@ -757,19 +916,17 @@
   }
 
   let observer = null;
-  function apply() {
-    document.documentElement.lang = lang;
-    document.body?.classList.toggle("lang-en", lang === "en");
-    const btn = document.getElementById("toggleLanguage");
-    if (btn) btn.textContent = lang === "en" ? "日本語" : "English";
-    if (lang === "en") {
-      translateTree(document.body);
-      // ボタン幅が変わるため、タイトルの「…」判定をやり直させる
-      window.dispatchEvent(new Event("i18n:applied"));
-      if (!observer) {
-        observer = new MutationObserver(mutations => {
-          observer.disconnect();
-          for (const m of mutations) {
+  const OBSERVE_OPTIONS = {
+    childList: true, subtree: true, characterData: true,
+    attributes: true, attributeFilter: ["placeholder", "title", "aria-label"],
+  };
+  function ensureObserver() {
+    if (observer || !document.body) return;
+    observer = new MutationObserver(mutations => {
+      observer.disconnect();
+      try {
+        for (const m of mutations) {
+          try {
             if (m.type === "characterData") {
               translateNodeText(m.target);
             } else {
@@ -785,17 +942,26 @@
                 }
               }
             }
-          }
-          observer.observe(document.body, {
-            childList: true, subtree: true, characterData: true,
-            attributes: true, attributeFilter: ["placeholder", "title", "aria-label"],
-          });
-        });
-        observer.observe(document.body, {
-          childList: true, subtree: true, characterData: true,
-          attributes: true, attributeFilter: ["placeholder", "title", "aria-label"],
-        });
+          } catch { /* 1件の失敗で以降の翻訳を止めない */ }
+        }
+      } finally {
+        observer.observe(document.body, OBSERVE_OPTIONS);
       }
+    });
+    observer.observe(document.body, OBSERVE_OPTIONS);
+  }
+  function apply() {
+    document.documentElement.lang = lang;
+    document.body?.classList.toggle("lang-en", lang === "en");
+    const btn = document.getElementById("toggleLanguage");
+    if (btn) btn.textContent = lang === "en" ? "日本語" : "English";
+    if (lang === "en") {
+      // 先に監視を始める。i18n:applied の受け手が再描画で日本語文を
+      // 書き戻しても、監視開始前だと取りこぼして英語表示に残るため。
+      ensureObserver();
+      translateTree(document.body);
+      // ボタン幅が変わるため、タイトルの「…」判定をやり直させる
+      window.dispatchEvent(new Event("i18n:applied"));
     }
   }
 

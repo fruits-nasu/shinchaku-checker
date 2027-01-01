@@ -1,7 +1,7 @@
 "use strict";
 
 const $ = id => document.getElementById(id);
-const t = text => (window.I18N ? I18N.t(text) : text);
+const t = (text, options) => (window.I18N ? I18N.t(text, options) : text);
 let queue = [];
 let processed = [];
 let lastBatch = [];
@@ -12,6 +12,7 @@ let includeShorts = false; // 旧版互換用。実際の種別はプリセッ�
 let presets = [];
 let selectedPresetId = ""; // プリセットID | "__all__" | ""（プリセットなし）
 let holdDuration = "24h"; // 次に保留するカードへ適用する期間
+let tabOpenOrder = "oldest"; // oldest | newest（タブを開く順番。表示順とは独立）
 let displayDensity = "standard"; // standard | compact | list
 let displayDensitySaveGeneration = 0; // 連続切替で古い保存の反映・エラーが新しい値を上書きしないようにする
 const displayDensitySavesInFlight = []; // {generation, value, rollbackValue}
@@ -40,7 +41,7 @@ function normalizeRegisteredChannels(v) {
 let stopRequested = false;
 let loaded = false;        // load()完了前は保存・主要操作をしない
 let batchRunning = false;  // バッチ実行中の二重実行防止
-let busyTask = null;       // "check" | "backfill" | "restore" | "batch" | "import" | "export" | "sync" | "app-update" の排他
+let busyTask = null;       // "check" | "backfill" | "restore" | "batch" | "import" | "export" | "sync" の排他
 let statusMessage = "";    // 状態表示の下段（再描画で古い文に戻さない）
 let pendingExternalRefresh = false; // busy中に他タブ変更を受けたら、終了時に再読込する
 let feedUrlSaving = false;
@@ -56,7 +57,7 @@ let folderDialogSaving = false; // 対象フォルダ決定の保存中は入力
 // 三者マージしてから書くことで、古いタブの全上書きで記録を巻き戻さない。
 let storageBaseline = {};
 let storageWriteChain = Promise.resolve();
-// 中断は作業ごとに分ける（新着チェックの作業再開でbackfillを止めない等）
+// 中断は作業ごとに分ける（新着チェックの「飛ばして続ける」でbackfillを止めない等）
 const abortScopes = { check: new Set(), backfill: new Set() };
 let currentAbortScope = "check";
 function abortScope(scope) {
@@ -81,7 +82,7 @@ async function fetchAbortable(url, options = {}, { scope = currentAbortScope, ti
     : null;
   const abortError = () => {
     if (timedOut) return new Error("取得がタイムアウトしました");
-    const error = new Error("作業を再開するため、この対象を飛ばしました");
+    const error = new Error("この対象を飛ばしました");
     error.isAbort = true; // 中断は候補の失敗として数えない
     return error;
   };
@@ -94,7 +95,7 @@ async function fetchAbortable(url, options = {}, { scope = currentAbortScope, ti
     throw e;
   }
   // ヘッダー受信後も本文読み込みが終わるまでcontrollerを保持し、
-  // 作業停止・作業再開で本文の取得も中断できるようにする。
+  // 作業停止・「飛ばして続ける」で本文の取得も中断できるようにする。
   // 本文を読まない経路ではタイムアウト時に掃除される。
   for (const method of ["text", "json", "arrayBuffer", "blob", "formData"]) {
     if (typeof response[method] !== "function") continue;
@@ -151,6 +152,9 @@ let lastAddedMessage = "0件を追加しました";
 function normalizeLastAddedMessage(message) {
   let body = String(message || "").trim();
   if (!body) return "新着チェック済み: 0件を追加しました";
+  // 途中停止の保存文は完了文へ寄せない。再読み込み後も停止したことが分かるようにする
+  const stopped = body.match(/^作業を停止しました[：:]\s*(\d+件を追加しました)$/);
+  if (stopped) return `作業を停止しました: ${stopped[1]}`;
   // 旧形式「新着 ○件を追加しました」
   const legacy = body.match(/^新着\s*(\d+件を追加しました)$/);
   if (legacy) return `新着チェック済み: ${legacy[1]}`;
@@ -243,6 +247,65 @@ function removeOriginsFromMap(map, patterns) {
   }
   return changed;
 }
+// チャンネル形式でないYouTubeブックマーク（動画ページ・再生リスト・
+// トップ等）は対象外。ページ内から拾ったチャンネルIDで購読すると
+// 無関係なチャンネルを掴む恐れがあるため、取得も件数にも含めない。
+function isExcludedYoutubeSource(source) {
+  return source?.type === "youtube_other";
+}
+function excludedYoutubeSources(presetList = activePresets()) {
+  return bookmarkSources.filter(source =>
+    isExcludedYoutubeSource(source) &&
+    presetList.some(preset => sourceMatchesPreset(source, preset) &&
+      (preset.types.video || preset.types.shorts)));
+}
+// 対象外になったブックマークの誤解決分は、解決済みIDの記録から破棄する
+function purgeExcludedChannelIds(sources = bookmarkSources) {
+  let changed = false;
+  for (const source of sources || []) {
+    if (isExcludedYoutubeSource(source) && channelIds[source.url]) {
+      delete channelIds[source.url];
+      changed = true;
+    }
+  }
+  return changed;
+}
+// 未許可サイト数（状態行表示用）。起動時・同期時・許可操作後・
+// プリセット切替や種別変更で対象範囲が変わったときに数え直す。
+let unpermittedSiteCount = 0;
+let permissionStatusGeneration = 0;
+async function refreshPermissionStatus() {
+  const generation = ++permissionStatusGeneration;
+  const targets = [];
+  const seenUrls = new Set();
+  for (const source of bookmarkSources) {
+    if (!source || source.type !== "non_youtube" || seenUrls.has(source.url)) continue;
+    if (!allowedTypesForSource(source).web) continue;
+    seenUrls.add(source.url);
+    // 実際に読む先（手動指定・発見済みフィード）と、前回チェックで
+    // 許可不足が分かった別origin分も数える。どれか1つでも未許可なら
+    // そのサイトは取得できないため、未許可として数える。
+    const origins = [...new Set([
+      manualFeedUrls[source.url]
+        ? originPatternFor(manualFeedUrls[source.url])
+        : originPatternFor(source.url),
+      feedUrls[source.url] ? originPatternFor(feedUrls[source.url]) : "",
+      ...(pendingFeedOrigins[source.url] || [])
+    ].filter(Boolean))];
+    if (origins.length) targets.push({ source, origins });
+  }
+  let count = 0;
+  await Promise.all(targets.map(async ({ origins }) => {
+    const granted = await Promise.all(origins.map(origin =>
+      chrome.permissions.contains({ origins: [origin] }).catch(() => false)));
+    if (!granted.every(Boolean)) count++;
+  }));
+  if (generation !== permissionStatusGeneration) return;
+  if (count !== unpermittedSiteCount) {
+    unpermittedSiteCount = count;
+    renderBookmarkStatus();
+  }
+}
 async function readResponseTextLimited(response, maxBytes = MAX_FEED_RESPONSE_BYTES) {
   const declared = Number(response.headers?.get?.("content-length"));
   if (Number.isFinite(declared) && declared > maxBytes) {
@@ -289,7 +352,7 @@ function restoreChannelFilter() {
 let channelFilterOptionsKey = null;
 const isYouTubeVideo = v => Boolean(v && /^[A-Za-z0-9_-]{11}$/.test(v.video_id || "") && v.source_type !== "web");
 const isShort = v => (v.url || "").includes("/shorts/");
-// Web記事は source_type:"web"、video_id:"web:<guid>"、channel_id:"web:<source URL>"。
+// Web記事は source_type:"web"、video_id:"web:<origin>:<guid>"、channel_id:"web:<source URL>"。
 // Web判定を優先し、旧記録で動画ID等が欠けていても、YouTube由来の手がかり
 // （source_type:"youtube"、UC形式channel_id、YouTubeホストのURL）があれば
 // Web記事へ落とさない。手がかりが何もないものだけWeb記事として扱う。
@@ -310,6 +373,29 @@ function itemType(v) {
 const DISPLAY_DENSITIES = ["standard", "compact", "list"];
 function normalizeDisplayDensity(value) {
   return DISPLAY_DENSITIES.includes(value) ? value : "standard";
+}
+const TAB_OPEN_ORDERS = ["oldest", "newest"];
+function normalizeTabOpenOrder(value) {
+  return TAB_OPEN_ORDERS.includes(value) ? value : "oldest";
+}
+// タブを開く順番。チャンネルごとにまとめ、古い順ではチャンネルの並びは
+// 表示順のまま・中は古い順、新しい順ではチャンネルの並びも中も反転する。
+// 日付不明（空文字）は古い順では先頭、新しい順では末尾。同日時・日付不明
+// 同士は表示順（入力順）を保つ。表示順自体は変えない。
+function orderItemsForTabOpening(items, order) {
+  const groups = new Map();
+  for (const v of items) {
+    const key = v.channel_id || v.channel_title || "";
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(v);
+  }
+  const newest = normalizeTabOpenOrder(order) === "newest";
+  const groupList = [...groups.values()];
+  if (newest) groupList.reverse();
+  return groupList.flatMap(group =>
+    [...group].sort((a, b) => newest
+      ? String(b.published || "").localeCompare(String(a.published || ""))
+      : String(a.published || "").localeCompare(String(b.published || ""))));
 }
 
 // 同じチャンネルの動画を連続させ、その中では新しい順に並べる。
@@ -452,9 +538,19 @@ function pruneExpiredHolds(now = Date.now()) {
   if (changed) pruneVersion++;
   return changed;
 }
-function releaseNextCheckHolds(items) {
+// 「次の新着チェックまで」の解除は、チェックしたプリセット所属分だけ。
+// 「全て」表示中のチェックでは全分を解除する。所属不明の救済カードは、
+// プリセットが1つだけのときに限り、そのプリセット分として扱う。
+function releaseNextCheckHolds(items, presetList = activePresets(),
+    { releaseAll = selectedPresetId === "__all__",
+      rescueSinglePreset = presets.length === 1 } = {}) {
   return items.map(item => {
     if (normalizeHeldUntil(item.held_until) !== "next-check") return item;
+    const belongs = releaseAll ||
+      presetList.some(preset => itemMatchesPreset(item, preset)) ||
+      (rescueSinglePreset && presetList.length === 1 &&
+        itemMatchesActivePreset(item));
+    if (!belongs) return item;
     const { held_until, ...rest } = item;
     return rest;
   });
@@ -468,6 +564,35 @@ const asStringArray = v => asArray(v).filter(x => typeof x === "string");
 const ITEM_STRING_KEYS = ["video_id", "title", "url", "channel_id", "channel_title",
   "published", "thumbnail", "status", "source_type", "found_at", "processed_at"];
 const MAX_ITEM_STRING_LENGTH = 16384;
+// Web記事IDはサイトのoriginを含める（guidだけだと連番guidのサイト同士で
+// 衝突し、別記事が既知扱いになって出てこないため）。
+// 旧形式 web:<guid> のカードは、channel_id・source_urls・記事URLから
+// originを特定して新形式へ移行する（normalizeItem）。
+function webOriginOf(url) {
+  try {
+    const parsed = new URL(url);
+    return ["http:", "https:"].includes(parsed.protocol) ? parsed.origin : "";
+  } catch { return ""; }
+}
+function webItemId(sourceUrl, guid) {
+  const origin = webOriginOf(sourceUrl);
+  return origin ? `web:${origin}:${guid}` : `web:${guid}`;
+}
+// 新形式IDから旧形式ID（web:<guid>）を取り出す。新形式でなければ空文字。
+// 旧guidがURL（https://example.com/article）でも、origin直後は「/」で
+// 「:」ではないため新形式と誤認しない。
+function legacyWebItemId(videoId) {
+  const match = /^web:(https?:\/\/[^/:]+(?::\d+)?):([\s\S]*)$/.exec(videoId || "");
+  return match ? `web:${match[2]}` : "";
+}
+function migrateWebItemId(item) {
+  if (!item.video_id.startsWith("web:") || legacyWebItemId(item.video_id)) return;
+  const guid = item.video_id.slice(4);
+  const origin = webOriginOf(item.channel_id.startsWith("web:")
+      ? item.channel_id.slice(4) : "") ||
+    webOriginOf(item.source_urls?.[0] || "") || webOriginOf(item.url);
+  if (origin) item.video_id = `web:${origin}:${guid}`;
+}
 function isHttpUrl(value) {
   try {
     const url = new URL(value);
@@ -510,6 +635,7 @@ function normalizeItem(v) {
   const lenSec = Number(v.lengthSeconds);
   if (Number.isFinite(lenSec) && lenSec > 0) item.lengthSeconds = lenSec;
   if (!item.url && !item.video_id) return null;
+  migrateWebItemId(item);
   return item;
 }
 function normalizeItems(list) {
@@ -671,8 +797,17 @@ function normalizeSelectedPresetId(value, presetList) {
 }
 function displayPresetName(preset) {
   if (!document.body.classList.contains("lang-en")) return preset.name;
-  const match = preset.name.match(/^プリセット(\d+)$/);
-  return match ? `Preset ${match[1]}` : preset.name;
+  // 保存名は言語によらず「○○のコピー」で持ち、英語表示では
+  // 末尾の「のコピー」だけを " (copy)" に置き換える
+  let name = preset.name;
+  let copies = 0;
+  while (name.endsWith("のコピー")) {
+    name = name.slice(0, -"のコピー".length);
+    copies++;
+  }
+  const match = name.match(/^プリセット(\d+)$/);
+  const base = match ? `Preset ${match[1]}` : name;
+  return base + " (copy)".repeat(copies);
 }
 const isEnglishUi = () => document.body.classList.contains("lang-en");
 // 合成分類名だけを英語表示にし、利用者のフォルダ名はそのまま残す
@@ -701,6 +836,23 @@ function sourceFolderIds(source) {
 function sourceMatchesPreset(source, preset) {
   const folders = presetFolderSet(preset);
   return sourceFolderIds(source).some(id => folders.has(id));
+}
+// 実在する対象フォルダ数。削除済みフォルダのIDは記録に残るが
+// 件数表示には含めない（同期結果の実在ID集合と突き合わせる）。
+function existingFolderCount(preset) {
+  const existing = bookmarkSync?.targetFolderIds;
+  if (!Array.isArray(existing)) return preset.folderIds.length;
+  const existingSet = new Set(existing);
+  return preset.folderIds.filter(id => existingSet.has(id)).length;
+}
+// 選択した対象フォルダが全て削除済み（ブックマークに実在しない）か。
+// 同期結果が無い間は判定できないため false（未選択と区別しない）。
+function selectedFoldersAllDeleted(presetList = activePresets()) {
+  if (!bookmarkSync || !Array.isArray(bookmarkSync.targetFolderIds)) return false;
+  const selected = presetList.flatMap(preset => preset.folderIds || []);
+  if (!selected.length) return false;
+  const existing = new Set(bookmarkSync.targetFolderIds);
+  return !selected.some(id => existing.has(id));
 }
 function allowedTypesForSource(source, presetList = activePresets()) {
   const allowed = { video: false, shorts: false, web: false };
@@ -790,29 +942,106 @@ function presetFolderSet(preset) {
   }
   return folders;
 }
-function itemMatchesPreset(item, preset) {
-  if (!preset.types[itemContentType(item)]) return false;
+function itemMatchesPreset(item, preset, { ignoreType = false } = {}) {
+  if (!ignoreType && !preset.types[itemContentType(item)]) return false;
   const info = currentItemSourceInfo(item);
   if (info.legacyPresetId && info.legacyPresetId === preset.id) return true;
   if (info.registered && preset.includeRegistered) return true;
   const folders = presetFolderSet(preset);
   return info.folderIds.some(id => folders.has(id));
 }
-function itemMatchesActivePreset(item) {
-  if (activePresets().some(preset => itemMatchesPreset(item, preset))) return true;
+// 保存された所属情報を持つか。孤児印（__orphan__）は所属情報ではなく
+// 「所属不明」の印なので含めない（復元で所属不明になったカードを
+// 「全て」表示で救済するため）。
+function hasStoredAffiliation(item) {
+  return Boolean(
+    (Array.isArray(item.source_folder_ids) && item.source_folder_ids.length) ||
+    item.source_registered ||
+    (item.legacy_preset_id && item.legacy_preset_id !== "__orphan__"));
+}
+function itemMatchesActivePreset(item, { ignoreType = false } = {}) {
+  if (activePresets().some(preset =>
+      itemMatchesPreset(item, preset, { ignoreType }))) return true;
   const info = currentItemSourceInfo(item);
   if (!info.legacyPresetId || presets.some(preset => preset.id === info.legacyPresetId)) {
     return false;
   }
   // 所属情報を持つカードが対象外になった場合は、削除せず非表示にする。
   // 所属情報のない旧カードだけ、「全て」かプリセットが1つだけのときに救済する。
-  const hasStoredAffiliation =
-    (Array.isArray(item.source_folder_ids) && item.source_folder_ids.length) ||
-    Boolean(item.source_registered) ||
-    Boolean(item.legacy_preset_id);
-  if (hasStoredAffiliation) return false;
+  if (hasStoredAffiliation(item)) return false;
   return (selectedPresetId === "__all__" || presets.length === 1) &&
-    activePresets().some(preset => preset.types[itemContentType(item)]);
+    (ignoreType ||
+      activePresets().some(preset => preset.types[itemContentType(item)]));
+}
+// 対象範囲には入っているが、種別設定がオフのため表示されていない件数。
+// 対象外・所属不明で見えない分は数えない。
+function typeHiddenQueueCount(items) {
+  return items.filter(item =>
+    !itemMatchesActivePreset(item) &&
+    itemMatchesActivePreset(item, { ignoreType: true })).length;
+}
+// 旧記録移行時のShortsチェック済み印は、Shortsが有効なプリセットの
+// 対象チャンネルだけに付ける。対象はブックマーク同期結果、カードの
+// 所属情報、登録チャンネルCSVから特定する。
+function shortsMigrationChannelIds(presetList, sources, channelIdMap,
+    registered, items) {
+  const shortsPresets = asArray(presetList)
+    .filter(preset => preset?.types?.shorts);
+  const ids = new Set();
+  if (!shortsPresets.length) return ids;
+  const folderIds = new Set(shortsPresets.flatMap(preset => preset.folderIds || []));
+  const includeRegistered = shortsPresets.some(preset => preset.includeRegistered);
+  if (includeRegistered) {
+    for (const channel of asArray(registered)) {
+      if (channel?.channelId) ids.add(channel.channelId);
+    }
+  }
+  for (const source of asArray(sources)) {
+    if (!source || source.type === "non_youtube" || source.type === "invalid" ||
+        source.type === "youtube_other") {
+      continue;
+    }
+    if (!sourceFolderIds(source).some(id => folderIds.has(id))) continue;
+    let channelId = "";
+    try { channelId = channelIdFromUrl(source.url) || ""; } catch { /* URL不正は飛ばす */ }
+    channelId ||= asObject(channelIdMap)[source.url] || "";
+    if (channelId) ids.add(channelId);
+  }
+  for (const item of asArray(items)) {
+    const channelId = item?.channel_id;
+    if (!/^UC[A-Za-z0-9_-]{22}$/.test(channelId || "")) continue;
+    const folders = Array.isArray(item.source_folder_ids)
+      ? item.source_folder_ids : [];
+    if (folders.some(id => folderIds.has(id)) ||
+        (includeRegistered && item.source_registered)) {
+      ids.add(channelId);
+    }
+  }
+  return ids;
+}
+function migrateShortsCheckedIds(checkedIds, presetList, sources,
+    channelIdMap, registered, items) {
+  const checked = [...new Set(asStringArray(checkedIds))];
+  if (checked.includes("__shorts_checked_migrated__")) return checked;
+  const baseIds = checked.filter(id => !id.endsWith("#shorts"));
+  const hasShortsPreset = asArray(presetList)
+    .some(preset => preset?.types?.shorts);
+  if (!hasShortsPreset || !baseIds.length) {
+    return [...checked, "__shorts_checked_migrated__"];
+  }
+  // 同期結果が無い段階では対象を特定できないため、移行済みにせず
+  // 同期後の読み込み・同期完了時に改めて判定する。
+  if (!Array.isArray(sources)) return checked;
+  const targets = shortsMigrationChannelIds(
+    presetList, sources, channelIdMap, registered, items);
+  const migrated = [...checked];
+  for (const id of baseIds) {
+    if (targets.has(id) && !migrated.includes(`${id}#shorts`)) {
+      migrated.push(`${id}#shorts`);
+    }
+  }
+  migrated.push("__shorts_checked_migrated__");
+  return migrated;
 }
 // 保存・復元・読み込みで共通の正規化。欠落キーは初期値で埋める。
 function normalizeStateObject(raw) {
@@ -834,6 +1063,22 @@ function normalizeStateObject(raw) {
   state.channelIds = normalizeChannelIdMap(data.channelIds);
   state.seenVideoIds = asStringArray(data.seenVideoIds)
     .filter(id => id.length <= MAX_ITEM_STRING_LENGTH);
+  // Web記事ID移行に合わせ、カードに対応する旧既知キーは新キーへ付け替える。
+  // カードの無い旧キーは、捨てた記事の既知記録として残す
+  // （チェック時の旧キー照合で復活を防ぐ。checkWebSources参照）。
+  {
+    const seenSet = new Set(state.seenVideoIds);
+    let seenChanged = false;
+    for (const item of [...state.queue, ...state.processed, ...state.lastBatch]) {
+      const legacyId = legacyWebItemId(item.video_id);
+      if (legacyId && seenSet.has(legacyId)) {
+        seenSet.delete(legacyId);
+        seenSet.add(item.video_id);
+        seenChanged = true;
+      }
+    }
+    if (seenChanged) state.seenVideoIds = [...seenSet];
+  }
   state.checkedChannelIds = asStringArray(data.checkedChannelIds)
     .filter(id => id.length <= MAX_ITEM_STRING_LENGTH);
   state.feedUrls = normalizeFeedUrlMap(data.feedUrls);
@@ -857,19 +1102,29 @@ function normalizeStateObject(raw) {
   // 旧版互換キーは全プリセットの和集合へそろえる
   state.targetFolderIds = [...new Set(state.presets.flatMap(preset => preset.folderIds))];
   state.includeShorts = state.presets.some(preset => preset.types.shorts);
-  if (!state.checkedChannelIds.includes("__shorts_checked_migrated__")) {
-    if (state.includeShorts) {
-      for (const id of [...state.checkedChannelIds]) {
-        if (!id.endsWith("#shorts")) state.checkedChannelIds.push(`${id}#shorts`);
-      }
-    }
-    state.checkedChannelIds.push("__shorts_checked_migrated__");
-  }
-  state.updateSelection = asObject(data.updateSelection);
-  state.groupTabs = typeof data.groupTabs === "boolean" ? data.groupTabs : true;
   state.registeredChannels = normalizeRegisteredChannels(data.registeredChannels);
+  state.checkedChannelIds = migrateShortsCheckedIds(
+    state.checkedChannelIds, state.presets,
+    Array.isArray(data.presets) && Array.isArray(data.bookmarkSources) &&
+        isPlainObject(data.bookmarkSync) && !data.bookmarkSync.syncError
+      ? data.bookmarkSources : null,
+    state.channelIds, state.registeredChannels,
+    [...state.queue, ...state.processed, ...state.lastBatch]);
+  state.updateSelection = asObject(data.updateSelection);
+  // Web記事ID移行に合わせて選択状態のキーも付け替える
+  for (const item of state.queue) {
+    const legacyId = legacyWebItemId(item.video_id);
+    if (legacyId && legacyId in state.updateSelection &&
+        !(item.video_id in state.updateSelection)) {
+      state.updateSelection[item.video_id] = state.updateSelection[legacyId];
+      delete state.updateSelection[legacyId];
+    }
+  }
+  state.groupTabs = typeof data.groupTabs === "boolean" ? data.groupTabs : true;
   state.holdDuration = normalizeHoldDuration(data.holdDuration);
+  state.tabOpenOrder = normalizeTabOpenOrder(data.tabOpenOrder);
   state.displayDensity = normalizeDisplayDensity(data.displayDensity);
+  state.theme = ["light", "dark"].includes(data.theme) ? data.theme : "";
   return pruneSelection(state);
 }
 
@@ -882,7 +1137,7 @@ const SAVE_KEYS = [
   "channelIds", "seenVideoIds", "checkedChannelIds", "feedUrls", "manualFeedUrls",
   "pendingFeedOrigins", "permissionDialogShownOrigins", "checkedWebSources",
   "batchSizeMigratedTo10", "backfillState", "updateSelection", "groupTabs",
-  "includeShorts", "registeredChannels", "holdDuration", "displayDensity",
+  "includeShorts", "registeredChannels", "holdDuration", "tabOpenOrder", "displayDensity",
   "presets", "selectedPresetId", "targetFolderIds"
 ];
 const cloneValue = v => (v === undefined ? undefined : structuredClone(v));
@@ -906,6 +1161,26 @@ function withStorageWriteLock(fn) {
   return result;
 }
 
+// バッチ実行・直前バッチを戻す・復元は、タブ間でも同時に走らせない。
+// 同じバッチを2タブで実行するとタブが二重に開き、同時復元は後勝ちになるため。
+// ロックが取れなければ実行せず知らせる。Web Locksが使えない環境では
+// 従来どおりこのタブ内の排他（busyTask）だけで動く。
+const OPERATION_LOCK = "shinchaku-checker-operation";
+let operationStarting = false; // 同じタブの二重クリックを「別のタブ」と誤表示しない
+async function withOperationLock(fn) {
+  if (!globalThis.navigator?.locks?.request) {
+    return { acquired: true, result: await fn() };
+  }
+  let acquired = false;
+  const result = await navigator.locks.request(
+    OPERATION_LOCK, { ifAvailable: true }, async lock => {
+      if (!lock) return undefined;
+      acquired = true;
+      return fn();
+    });
+  return { acquired, result };
+}
+
 function currentSavePayload() {
   return cloneValue({
     queue, processed, lastBatch, batchSize, uiHidden, lastAddedMessage,
@@ -915,7 +1190,7 @@ function currentSavePayload() {
     checkedWebSources: [...checkedWebSources], batchSizeMigratedTo10, backfillState,
     updateSelection: Object.fromEntries(selectionState),
     groupTabs: $("groupTabs") ? $("groupTabs").checked : true,
-    includeShorts, registeredChannels, holdDuration, displayDensity,
+    includeShorts, registeredChannels, holdDuration, tabOpenOrder, displayDensity,
     presets, selectedPresetId,
     targetFolderIds: [...new Set(presets.flatMap(preset => preset.folderIds))]
   });
@@ -944,6 +1219,7 @@ function currentValueForKey(key) {
     case "includeShorts": return includeShorts;
     case "registeredChannels": return cloneValue(registeredChannels);
     case "holdDuration": return holdDuration;
+    case "tabOpenOrder": return tabOpenOrder;
     case "displayDensity": return displayDensity;
     case "presets": return cloneValue(presets);
     case "selectedPresetId": return selectedPresetId;
@@ -1161,6 +1437,10 @@ function adoptSavedValues(merged) {
     holdDuration = normalizeHoldDuration(merged.holdDuration);
     if ($("holdDuration")) $("holdDuration").value = holdDuration;
   }
+  if ("tabOpenOrder" in merged) {
+    tabOpenOrder = normalizeTabOpenOrder(merged.tabOpenOrder);
+    if ($("tabOpenOrder")) $("tabOpenOrder").value = tabOpenOrder;
+  }
   if ("displayDensity" in merged) {
     const mergedDensity = normalizeDisplayDensity(merged.displayDensity);
     // 連続切替で古い保存が先に完了しても、新しいローカル値へ巻き戻さない
@@ -1175,10 +1455,70 @@ function adoptSavedValues(merged) {
   }
 }
 
+// 空ガード: 未確認+確認済みが1件以上→0件になる保存は、警告して
+// 「保存する／止める」を選べるようにする。見えていない画面では
+// ダイアログで止まらないよう、保存を止めて記録を守る。
+// 止めた場合は書き込み前に例外にするため、土台もメモリも進まない。
+function recordCount(queueValue, processedValue) {
+  return (Array.isArray(queueValue) ? queueValue.length : 0) +
+    (Array.isArray(processedValue) ? processedValue.length : 0);
+}
+function isEmptyingRecords(beforeCount, afterCount) {
+  return beforeCount >= 1 && afterCount === 0;
+}
+function confirmEmptyingRecords(beforeCount) {
+  if (document.hidden) return false;
+  return confirm(t(
+    `未確認と確認済みの記録が${beforeCount}件ありますが、この保存で0件になります。\n` +
+    "記録がすべて消えますが、保存しますか？"));
+}
+
+// 保存使用量の表示（記録パネル内）。unlimitedStorageを付けているため
+// 上限はなく、容量だけを表示する（記録の肥大に気づく手がかりとして残す）。
+function storageUsageInfo(bytes) {
+  const safeBytes = Number.isFinite(bytes) && bytes > 0 ? bytes : 0;
+  const units = ["B", "KB", "MB", "GB"];
+  let value = safeBytes;
+  let unit = 0;
+  // 1024KB／1024.0MBのような境界表示を避け、次の単位へ繰り上げる
+  while (unit < units.length - 1 && value >= 1023.5) {
+    value /= 1024;
+    unit++;
+  }
+  const sizeText = unit === 0
+    ? `${Math.round(value)}B`
+    : value < 10 ? `${value.toFixed(1)}${units[unit]}`
+    : `${Math.round(value)}${units[unit]}`;
+  return { bytes: safeBytes, sizeText, text: `保存容量 ${sizeText}` };
+}
+let storageUsageTimer = null;
+function refreshStorageUsage() {
+  const el = $("storageUsage");
+  if (!el || typeof chrome?.storage?.local?.getBytesInUse !== "function") return;
+  clearTimeout(storageUsageTimer);
+  storageUsageTimer = setTimeout(async () => {
+    try {
+      const info = storageUsageInfo(await chrome.storage.local.getBytesInUse(null));
+      el.textContent = t(info.text, { fragments: false });
+    } catch { /* 使用量が取れなくても記録の操作は止めない */ }
+  }, 300);
+}
+
 // ロック内で「読み直し→三者マージ→差分だけ書く→メモリへ反映」を行う。
 // 変更が無ければ書き込み自体を省く。保存失敗時は土台もメモリも進めないため、
 // 後続の成功を古い巻き戻しで消すことがない。
+let pendingSaveCount = 0;
 async function writeMergedValues(localValues) {
+  pendingSaveCount++;
+  refreshBusyButtons();
+  try {
+    return await writeMergedValuesInner(localValues);
+  } finally {
+    pendingSaveCount--;
+    refreshBusyButtons();
+  }
+}
+async function writeMergedValuesInner(localValues) {
   // 呼び出し時点の値を固定する（ロック待ち中の後続変更を混ぜない）
   const localSnapshot = cloneValue(localValues);
   if (presetMigrationPending) {
@@ -1193,20 +1533,38 @@ async function writeMergedValues(localValues) {
   // queueだけの保存でも、確認済みとの重複掃除に必要な分は読み直す
   const companionKeys = [
     ...(keys.includes("queue") ? ["processed", "lastBatch", "updateSelection"] : []),
+    ...(keys.includes("processed") && !keys.includes("queue") ? ["queue"] : []),
     ...(keys.includes("updateSelection") ? ["queue"] : []),
     ...(keys.includes("presets") ? ["targetFolderIds", "selectedPresetId"] : [])
   ].filter((k, i, arr) => !keys.includes(k) && arr.indexOf(k) === i);
+  // 土台も呼び出し時点で固定する。ロック待ちの間に他タブ変更を取り込んで
+  // 土台だけ進むと、古いローカル値が「このタブの削除」として勝ち、
+  // 他タブの追加を消してしまうため。
+  const baselineSnapshot = {};
+  for (const key of [...keys, ...companionKeys]) {
+    baselineSnapshot[key] = cloneValue(storageBaseline[key]);
+  }
   return withStorageWriteLock(async () => {
     const stored = await chrome.storage.local.get([...keys, ...companionKeys]);
     const merged = {};
     for (const key of keys) {
       merged[key] = mergeStoredValue(
-        key, storageBaseline[key], localSnapshot[key], stored[key]);
+        key, baselineSnapshot[key], localSnapshot[key], stored[key]);
     }
     const bothChangedQueue = keys.includes("queue") &&
-      !deepEqual(localSnapshot.queue, storageBaseline.queue) &&
-      !deepEqual(stored.queue, storageBaseline.queue);
+      !deepEqual(localSnapshot.queue, baselineSnapshot.queue) &&
+      !deepEqual(stored.queue, baselineSnapshot.queue);
     sanitizeMergedRecords(merged, stored, { sortMergedQueue: bothChangedQueue });
+    if (keys.includes("queue") || keys.includes("processed")) {
+      const beforeCount = recordCount(stored.queue, stored.processed);
+      const afterCount = recordCount(
+        "queue" in merged ? merged.queue : stored.queue,
+        "processed" in merged ? merged.processed : stored.processed);
+      if (isEmptyingRecords(beforeCount, afterCount) &&
+          !confirmEmptyingRecords(beforeCount)) {
+        throw new Error(t("記録が空になる保存を止めました（記録は消えていません）"));
+      }
+    }
     const toWrite = {};
     for (const key of Object.keys(merged)) {
       if (!deepEqual(merged[key], stored[key])) toWrite[key] = merged[key];
@@ -1216,7 +1574,7 @@ async function writeMergedValues(localValues) {
     // 設定の連続変更で、古い保存の反映が新しい入力を上書きしないようにする。
     // 土台は進んでいるため、後続保存の三者マージで新しい値が書かれる。
     const adoptMerged = { ...merged };
-    for (const key of ["batchSize", "uiHidden", "groupTabs", "holdDuration",
+    for (const key of ["batchSize", "uiHidden", "groupTabs", "holdDuration", "tabOpenOrder",
                        "displayDensity", "selectedPresetId"]) {
       if (key in adoptMerged && key in localSnapshot &&
           !deepEqual(currentValueForKey(key), localSnapshot[key]) &&
@@ -1225,6 +1583,7 @@ async function writeMergedValues(localValues) {
       }
     }
     adoptSavedValues(adoptMerged);
+    if (Object.keys(toWrite).length) refreshStorageUsage();
     return merged;
   });
 }
@@ -1267,8 +1626,11 @@ function refreshBusyButtons(batch) {
   // 作業中は言語切替を止める（日本語へ戻す再読み込みで作業中の記録を失わない）。
   // 別タブ由来の言語切替も、作業が終わるまでi18n側で遅延させる。
   const languageButton = $("toggleLanguage");
-  if (languageButton) languageButton.disabled = busy || batchRunning;
-  window.I18N?.setBusyState?.(busy || batchRunning);
+  // 保存中も言語切替を止める（英語→日本語の再読み込みで保存直後の
+  // 選択・保留などの変更が失われないようにする）
+  const saving = pendingSaveCount > 0;
+  if (languageButton) languageButton.disabled = busy || batchRunning || saving;
+  window.I18N?.setBusyState?.(busy || batchRunning || saving);
   for (const id of ["checkUpdatesTop", "openBackfillDialog", "restoreState",
                     "exportState", "syncBookmarks",
                     "allowWebAccess", "openFeedUrlDialog", "groupTabs",
@@ -1297,7 +1659,7 @@ function refreshBusyButtons(batch) {
       "[data-batch-size], [data-type-filter], [data-display-density]")) {
     button.disabled = busy || batchRunning;
   }
-  for (const id of ["queueSearch", "channelFilter", "toggleHeld", "holdDuration"]) {
+  for (const id of ["queueSearch", "channelFilter", "toggleHeld", "holdDuration", "tabOpenOrder"]) {
     const el = $(id);
     if (el) el.disabled = busy || batchRunning;
   }
@@ -1305,20 +1667,20 @@ function refreshBusyButtons(batch) {
     button.disabled = busy || batchRunning;
   }
   for (const box of document.querySelectorAll("#list input[type=checkbox]")) {
-    box.disabled = busy || batchRunning;
+    box.disabled = busy || batchRunning || showHeld;
   }
   const clearFilter = $("clearFilter");
   if (clearFilter) clearFilter.disabled = busy || batchRunning || !isFilterActive();
   renderRegisteredChannels(busy);
   const checkLabel = busyTask === "check" ? "チェック中…" : "新着チェック";
-  $("checkUpdatesTop").textContent = checkLabel;
+  $("checkUpdatesTop").textContent = t(checkLabel);
   const appUpdateButton = $("checkAppUpdate");
   if (appUpdateButton) {
     appUpdateButton.disabled = busy || batchRunning;
-    appUpdateButton.textContent = busyTask === "app-update" ? "確認中…" : "アプリの更新を確認";
+    appUpdateButton.textContent = t(busyTask === "app-update" ? "確認中…" : "アプリの更新を確認");
   }
-  $("checkAll").disabled = busy || batchRunning;
-  $("uncheckAll").disabled = busy || batchRunning;
+  $("checkAll").disabled = busy || batchRunning || showHeld;
+  $("uncheckAll").disabled = busy || batchRunning || showHeld;
   $("undo").disabled = busy || batchRunning || lastBatch.length === 0;
   refreshExecuteButton(batch);
 }
@@ -1349,7 +1711,7 @@ const LOAD_KEYS = [
   "seenVideoIds", "checkedChannelIds", "feedUrls", "manualFeedUrls",
   "pendingFeedOrigins", "permissionDialogShownOrigins", "checkedWebSources",
   "backfillState", "batchSizeMigratedTo10", "updateSelection", "groupTabs",
-  "includeShorts", "registeredChannels", "holdDuration", "displayDensity",
+  "includeShorts", "registeredChannels", "holdDuration", "tabOpenOrder", "displayDensity",
   "presets", "selectedPresetId", "targetFolderIds"
 ];
 // 保存値をメモリへ反映し、三者マージの土台もそろえる。
@@ -1398,9 +1760,11 @@ function applyLoadedData(data, { migrateBatchSize = false } = {}) {
   selectedPresetId = state.selectedPresetId;
   registeredChannels = state.registeredChannels;
   holdDuration = state.holdDuration;
+  tabOpenOrder = state.tabOpenOrder;
   displayDensity = state.displayDensity;
   applyDisplayDensity();
   if ($("holdDuration")) $("holdDuration").value = holdDuration;
+  if ($("tabOpenOrder")) $("tabOpenOrder").value = tabOpenOrder;
   applyUiVisibility();
   renderPresetControls();
   // 土台は「読み込んだ保存値そのもの」。正規化や移行による差分は
@@ -1436,6 +1800,29 @@ async function reloadOrRollback(restoreSnapshot, message) {
   return reloaded;
 }
 
+// 起動時の保存は移行に必要なキーだけに絞る。全保存すると、正規化で
+// 落ちた分や空・壊れた保存値が、開いただけで「削除」として確定してしまう。
+// 移行が要るのは、表示件数の一度だけの変更（batchSizeMigratedTo10）と
+// Shortsチェック済み印の移行（checkedChannelIds）の2つ。プリセット移行は
+// 同期側（shared.js）が保存する。その他の正規化の差分はメモリ側だけに
+// 残し、次の通常保存で書き込む（空になる場合は空ガードで守る）。
+function startupMigrationPayload(data) {
+  const payload = {};
+  if (data.batchSizeMigratedTo10 !== true) {
+    payload.batchSize = batchSize;
+    payload.batchSizeMigratedTo10 = true;
+  }
+  if (!(Array.isArray(data.checkedChannelIds) &&
+        data.checkedChannelIds.includes("__shorts_checked_migrated__"))) {
+    payload.checkedChannelIds = [...checkedChannelIds];
+  }
+  return payload;
+}
+async function saveStartupMigration(data) {
+  const payload = startupMigrationPayload(data);
+  if (Object.keys(payload).length) await savePartial(payload);
+}
+
 async function load() {
   loaded = false;
   refreshBusyButtons();
@@ -1446,19 +1833,26 @@ async function load() {
     statusMessage = ""; // 読み込んだ lastAddedMessage を古い状態文で隠さない
     loaded = true;
     refreshBusyButtons();
+    refreshStorageUsage();
     installInnertubePlayerRule();
     if (!Array.isArray(data.presets)) {
       // プリセット移行は同期側で配下フォルダまで展開してから保存する。
       // 先に画面側の仮プリセットを保存すると、配下が落ちる場合がある。
       try {
         await syncBookmarksFromFolder("migrate-presets");
-        save().catch(error => console.error(error));
+        saveStartupMigration(data).catch(error => {
+          console.error(error);
+          render(`起動時の設定保存に失敗しました: ${error.message}`);
+        });
       } catch (error) {
         renderBookmarkStatus(`ブックマーク同期に失敗しました: ${error.message}`);
       }
       render();
     } else {
-      save().catch(error => console.error(error));
+      saveStartupMigration(data).catch(error => {
+          console.error(error);
+          render(`起動時の設定保存に失敗しました: ${error.message}`);
+        });
       syncBookmarksFromFolder("page-open")
         .then(() => render())
         .catch(error =>
@@ -1559,6 +1953,50 @@ function applyDisplayDensity() {
 function presetQueue() {
   return queue.filter(item => itemMatchesActivePreset(item));
 }
+
+let lastBadgeStateKey = null;
+// アイコンの件数は選択中プリセット分（「全て」は合計、保留中を除く）。
+// 所属判定は画面側が正なので、画面から背景へ件数と、保留中の期限一覧を渡す。
+// 画面を閉じている間に期限が来たら、背景側が期限を過ぎた分だけ件数を増やす。
+function badgeStateFor(items, now = Date.now()) {
+  let count = 0;
+  const expiries = [];
+  for (const item of items) {
+    if (!isHeld(item, now)) { count++; continue; }
+    const { heldUntil, time } = parsedHeldUntil(item);
+    if (heldUntil && heldUntil !== "next-check" && heldUntil !== "indefinite" &&
+        Number.isFinite(time) && time > now) expiries.push(time);
+  }
+  expiries.sort((a, b) => a - b);
+  return { count, expiries };
+}
+function syncBadgeCount() {
+  if (!loaded) return;
+  // プリセットが無いときは未確認全件を出す（残っているのに0と見せない）
+  const { count, expiries } = badgeStateFor(
+    presets.length ? presetQueue() : queue);
+  const key = JSON.stringify([count, expiries]);
+  if (key === lastBadgeStateKey) return;
+  lastBadgeStateKey = key;
+  chrome.storage?.local?.set({ badgeCount: count, badgeHeldExpiries: expiries })
+    .catch(() => {
+      // 書き込みに失敗したら次回描画で再試行する
+      if (lastBadgeStateKey === key) lastBadgeStateKey = null;
+    });
+}
+// 開いている画面では、次回保留期限で1回だけ再描画してカードと残数を戻す。
+// 保留期間は最長1週間なので setTimeout の上限には当たらない。
+let holdExpiryTimer = null;
+function scheduleHoldExpiryRender() {
+  clearTimeout(holdExpiryTimer);
+  holdExpiryTimer = null;
+  if (!loaded || !Number.isFinite(pruneNextExpiry)) return;
+  const delay = Math.max(0, pruneNextExpiry - Date.now()) + 50;
+  holdExpiryTimer = setTimeout(() => {
+    holdExpiryTimer = null;
+    if (loaded) render();
+  }, delay);
+}
 function viewQueue() {
   pruneExpiredHolds();
   return presetQueue().filter(v => showHeld ? isHeld(v) : !isHeld(v));
@@ -1573,7 +2011,7 @@ function filteredQueue() {
   });
   return showHeld ? sortHeldItems(filtered) : filtered;
 }
-let channelFilterCache = { queue: null, showHeld: null, typeFilter: null, pruneVersion: -1, presetKey: "", sources: null, channelIds: null, channelIdCount: -1, registered: null, bookmarkSync: null, channels: [] };
+let channelFilterCache = { queue: null, showHeld: null, typeFilter: null, pruneVersion: -1, presetKey: "", sources: null, channelIds: null, channelIdCount: -1, registered: null, bookmarkSync: null, lang: "", channels: [] };
 function refreshChannelFilterOptions() {
   const select = $("channelFilter");
   if (!select) return;
@@ -1590,14 +2028,15 @@ function refreshChannelFilterOptions() {
       channelFilterCache.channelIds === channelIds &&
       channelFilterCache.channelIdCount === Object.keys(channelIds).length &&
       channelFilterCache.registered === registeredChannels &&
-      channelFilterCache.bookmarkSync === bookmarkSync) {
+      channelFilterCache.bookmarkSync === bookmarkSync &&
+      channelFilterCache.lang === (window.I18N?.lang || "ja")) {
     channels = channelFilterCache.channels;
   } else {
     channels = [...new Set(viewQueue()
       .filter(v => queueTypeFilter === "all" || itemType(v) === queueTypeFilter)
       .map(v => v.channel_title || "").filter(Boolean))]
-      .sort((a, b) => a.localeCompare(b, "ja"));
-    channelFilterCache = { queue, showHeld, typeFilter: queueTypeFilter, pruneVersion, presetKey, sources: bookmarkSources, channelIds, channelIdCount: Object.keys(channelIds).length, registered: registeredChannels, bookmarkSync, channels };
+      .sort((a, b) => a.localeCompare(b, window.I18N?.locale() || "ja-JP"));
+    channelFilterCache = { queue, showHeld, typeFilter: queueTypeFilter, pruneVersion, presetKey, sources: bookmarkSources, channelIds, channelIdCount: Object.keys(channelIds).length, registered: registeredChannels, bookmarkSync, lang: window.I18N?.lang || "ja", channels };
   }
   // 選択中の対象が選択肢に無くても黙って消さない。選択肢へ残して表示し、
   // 利用者が「クリア」や別の対象で解除できるようにする。
@@ -1607,7 +2046,7 @@ function refreshChannelFilterOptions() {
   if (key !== channelFilterOptionsKey) {
     channelFilterOptionsKey = key;
     const options = missingSelected ? [missingSelected, ...channels] : channels;
-    select.innerHTML = '<option value="">全ての対象</option>' +
+    select.innerHTML = `<option value="">${escapeHtml(t("全ての対象"))}</option>` +
       options.map(name => `<option class="channel-filter-option" value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join("");
   }
   if (select.value !== queueChannelFilter) select.value = queueChannelFilter;
@@ -1653,14 +2092,15 @@ function refreshExecuteButton(batch) {
     : !batch.length
       ? "未確認はありません"
       : `チェックした内容を開いて、この${batch.length}件を確認済みにする`;
-  $("openBatchLabel").textContent = label;
+  $("openBatchLabel").textContent = t(label, { fragments: false });
   btn.querySelector(".batch-count-badge").textContent = String(open);
-  btn.title = `開く${open}件`;
-  btn.setAttribute("aria-label", `${label}（開く${open}件）`);
+  btn.title = t(`開く${open}件`, { fragments: false });
+  btn.setAttribute("aria-label", t(`${label}（開く${open}件）`, { fragments: false }));
 }
 
 function render(message = "") {
   pruneExpiredHolds();
+  scheduleHoldExpiryRender();
   renderPresetControls();
   refreshChannelFilterOptions();
   const filtered = filteredQueue();
@@ -1668,24 +2108,33 @@ function render(message = "") {
   const batches = Math.ceil(filtered.length / batchSize);
   const scopedQueue = presetQueue();
   const heldCount = scopedQueue.filter(v => isHeld(v)).length;
+  syncBadgeCount();
   const viewCount = showHeld ? heldCount : scopedQueue.length - heldCount;
   const viewLabel = showHeld ? "保留中" : "未確認";
+  const typeHiddenCount = typeHiddenQueueCount(
+    queue.filter(v => showHeld ? isHeld(v) : !isHeld(v)));
+  const typeHiddenText = typeHiddenCount
+    ? `<span class="status-type-hidden">${escapeHtml(t(showHeld
+        ? `種別設定で非表示の保留中が${typeHiddenCount}件あります`
+        : `種別設定で非表示の未確認が${typeHiddenCount}件あります`, { fragments: false }))}</span>`
+    : "";
   const statusLine = isFilterActive()
-    ? `<span class="status-line"><span class="status-count">${viewLabel}${viewCount}件中${filtered.length}件</span> <span class="status-batches">(絞り込み中・残り${batches}バッチ)</span></span>`
-    : `<span class="status-line"><span class="status-count">${viewLabel}${viewCount}件</span> <span class="status-batches">(残り${batches}バッチ)</span></span>`;
+    ? `<span class="status-line"><span class="status-count">${escapeHtml(t(`${viewLabel}${viewCount}件中${filtered.length}件`, { fragments: false }))}</span> <span class="status-batches">${escapeHtml(t(`(絞り込み中・残り${batches}バッチ)`, { fragments: false }))}</span>${typeHiddenText}</span>`
+    : `<span class="status-line"><span class="status-count">${escapeHtml(t(`${viewLabel}${viewCount}件`, { fragments: false }))}</span> <span class="status-batches">${escapeHtml(t(`(残り${batches}バッチ)`, { fragments: false }))}</span>${typeHiddenText}</span>`;
   const toggleHeld = $("toggleHeld");
   if (toggleHeld) {
-    toggleHeld.textContent = `保留中 ${heldCount}件`;
+    toggleHeld.textContent = t(`保留中 ${heldCount}件`, { fragments: false });
     toggleHeld.classList.toggle("active", showHeld);
     toggleHeld.setAttribute("aria-pressed", String(showHeld));
   }
-  if (message.startsWith("新着チェック済")) {
+  if (message.startsWith("新着チェック済") || message.startsWith("作業を停止しました")) {
     lastAddedMessage = normalizeLastAddedMessage(message);
     statusMessage = lastAddedMessage; // 古い状態文に隠れないようにする
   } else if (message) statusMessage = message;
   const shownMessage = statusMessage || lastAddedMessage;
+  const shownMessageText = t(shownMessage, { fragments: false });
   $("status").innerHTML = statusLine +
-    `<span class="status-message" title="${escapeHtml(shownMessage)}">${escapeHtml(shownMessage)}</span>`;
+    `<span class="status-message" title="${escapeHtml(shownMessageText)}">${escapeHtml(shownMessageText)}</span>`;
   for (const button of document.querySelectorAll("[data-batch-size]")) {
     const active = Number(button.dataset.batchSize) === batchSize;
     button.classList.toggle("active", active);
@@ -1710,7 +2159,7 @@ function render(message = "") {
     return `
     <label class="item" tabindex="0">
       <div class="thumb-wrap">${v.thumbnail ? `<img src="${escapeHtml(v.thumbnail)}" alt="" loading="lazy" decoding="async">` : ""}
-        <input class="pick" type="checkbox" data-index="${i}" data-key="${escapeHtml(key)}" data-video-id="${escapeHtml(v.video_id || "")}" aria-label="この項目を開く対象として選択する" ${!loaded || batchRunning || busyTask || presetMigrationPending ? "disabled" : ""} ${selectionState.get(key) === false ? "" : "checked"}>
+        <input class="pick" type="checkbox" data-index="${i}" data-key="${escapeHtml(key)}" data-video-id="${escapeHtml(v.video_id || "")}" aria-label="この項目を開く対象として選択する" ${!loaded || batchRunning || busyTask || presetMigrationPending || showHeld ? "disabled" : ""} ${selectionState.get(key) === false ? "" : "checked"}>
       <div class="card-foot">${isShort(v) ? `<span class="shorts-chip">ショート</span>` : ""}</div>
         ${duration ? `<span class="duration-badge">${duration}</span>` : ""}
       </div>
@@ -1728,13 +2177,24 @@ function render(message = "") {
     : isFilterActive() && viewCount
     ? '<div class="empty"><strong>絞り込みに合う未確認はありません</strong>検索条件を変えるか、「クリア」で絞り込みを解除してください。</div>'
     : !presets.length
-    ? '<div class="empty"><strong>プリセットがありません</strong>「プリセットを管理」からプリセットを作成してください。未確認・確認済み記録は消えていません。</div>'
+    ? `<div class="empty"><strong>プリセットがありません</strong>「プリセットを管理」からプリセットを作成してください。未確認・確認済み記録は消えていません。${queue.filter(v => !isHeld(v)).length ? `非表示の未確認が${queue.filter(v => !isHeld(v)).length}件あります。` : ""}</div>`
     : selectedPreset() && !selectedPreset().folderIds.length &&
         !(selectedPreset().includeRegistered && registeredChannels.length)
     ? '<div class="empty"><strong>対象フォルダが選択されていません</strong>「対象フォルダ」ボタンから、このプリセットでチェックしたいチャンネル・サイトのブックマークが入ったフォルダを選んでください。</div>'
+    : selectedFoldersAllDeleted() &&
+        !activePresets().some(item => item.includeRegistered && registeredChannels.length)
+    ? (() => {
+        const hiddenCount = queue.filter(v =>
+          !isHeld(v) && !itemMatchesActivePreset(v)).length;
+        return `<div class="empty"><strong>選択中の対象フォルダが見つかりません</strong>ブックマークで削除された可能性があります。「対象フォルダ」ボタンから選び直してください。${hiddenCount ? `非表示の未確認が${hiddenCount}件あります。` : ""}</div>`;
+      })()
     : bookmarkSync && !bookmarkSync.folderFound && !registeredChannels.length
     ? '<div class="empty"><strong>対象フォルダが選択されていません</strong>「対象フォルダ」ボタンから、チェックしたいチャンネル・サイトのブックマークが入ったフォルダを選んでください。フォルダがまだない場合は、ブックマークにフォルダを作り、チャンネルの動画一覧ページやサイトをブックマークしてから指定してください。</div>'
-    : '<div class="empty"><strong>未確認の項目はありません</strong>「新着チェック」で最新の動画・記事を取得できます。</div>');
+    : (() => {
+        const hiddenCount = queue.filter(v =>
+          !isHeld(v) && !itemMatchesActivePreset(v)).length;
+        return `<div class="empty"><strong>未確認の項目はありません</strong>「新着チェック」で最新の動画・記事を取得できます。${hiddenCount ? `対象外・種別設定などで非表示の未確認が${hiddenCount}件あります。` : ""}</div>`;
+      })());
   scheduleTitleTruncation();
 }
 
@@ -1746,6 +2206,16 @@ function listPageUrl(v) {
 }
 
 async function openBatch() {
+  if (!loaded || batchRunning || busyTask || showHeld || operationStarting) return;
+  operationStarting = true;
+  try {
+    const { acquired } = await withOperationLock(openBatchInner);
+    if (!acquired) {
+      render("別のタブで作業中です。終わってからもう一度実行してください");
+    }
+  } finally { operationStarting = false; }
+}
+async function openBatchInner() {
   if (!loaded || batchRunning || busyTask || showHeld) return;
   if (consumePendingQueueSearch()) return;
   // 再計算したバッチではなく、表示中DOMのdata-key列から実行分を構成する。
@@ -1771,16 +2241,8 @@ async function openBatch() {
   try {
     const checkedItems = batch.filter(v => checkedKeys.has(keyOf(v)));
     refreshBusyButtons(batch); // 表示は差し替えず、実行中は操作だけ無効化する
-    // タブはチャンネルごとに、古い順に開いて右へ並べる
-    const groups = new Map();
-    for (const v of checkedItems) {
-      const key = v.channel_id || v.channel_title || "";
-      if (!groups.has(key)) groups.set(key, []);
-      groups.get(key).push(v);
-    }
-    const toOpen = [...groups.values()].flatMap((items) =>
-      [...items].sort((a, b) => String(a.published || "").localeCompare(String(b.published || "")))
-    );
+    // タブはチャンネルごとにまとめ、設定の順番（古い順／新しい順）で開く
+    const toOpen = orderItemsForTabOpening(checkedItems, tabOpenOrder);
 
     // 途中失敗でも、開いたタブと記録がずれて再実行で重複しないよう、
     // 失敗を記録したうえで確認済み化と保存まで進める
@@ -1851,8 +2313,17 @@ async function openBatch() {
 }
 
 async function undo() {
-  if (!loaded || batchRunning || !lastBatch.length || !acquireBusy("batch")) return;
-  try { await undoInner(); } finally { releaseBusy("batch"); }
+  if (!loaded || batchRunning || busyTask || !lastBatch.length || operationStarting) return;
+  operationStarting = true;
+  try {
+    const { acquired } = await withOperationLock(async () => {
+      if (!loaded || batchRunning || !lastBatch.length || !acquireBusy("batch")) return;
+      try { await undoInner(); } finally { releaseBusy("batch"); }
+    });
+    if (!acquired) {
+      render("別のタブで作業中です。終わってからもう一度実行してください");
+    }
+  } finally { operationStarting = false; }
 }
 async function undoInner() {
   const batch = lastBatch;
@@ -1882,7 +2353,7 @@ async function undoInner() {
     render(message);
     return;
   }
-  render("直前のバッチを未確認に戻しました（開いたタブは閉じていません）");
+  render(`直前のバッチ${batch.length}件を未確認に戻しました（開いたタブは閉じていません）`);
 }
 
 // ---- 記録の書き出し・復元 ----
@@ -1891,36 +2362,70 @@ const BACKUP_KEYS = [
   "channelIds", "seenVideoIds", "checkedChannelIds",
   "feedUrls", "manualFeedUrls", "pendingFeedOrigins", "permissionDialogShownOrigins", "checkedWebSources", "batchSizeMigratedTo10", "backfillState",
   "targetFolderId", "targetFolderName", "targetFolderIds", "knownFolderIds",
-  "updateSelection", "groupTabs", "includeShorts", "registeredChannels", "holdDuration", "displayDensity",
-  "presets", "selectedPresetId"
+  "updateSelection", "groupTabs", "includeShorts", "registeredChannels", "holdDuration", "tabOpenOrder", "displayDensity",
+  "presets", "selectedPresetId", "theme"
 ];
 
 function folderPathsFromTree(tree) {
-  // 最上位フォルダ（ブックマーク バー等）もbyIdに登録する。
-  // 配下のパスは従来どおり最上位名を除いた形にし、旧バックアップのパスと一致させる。
+  // パスには最上位フォルダ名（ブックマーク バー等）を含める。
+  // 含めないと、バー直下とその他直下の同名フォルダが同じパスになり衝突する。
+  // 旧バックアップ（最上位名なしパス）の復元用に、最上位名を除いた
+  // パスから候補を引ける表も返す（候補が1件のときだけ使う）。
   const byId = new Map();
   const byPath = new Map();
+  const byLegacyPath = new Map();
   const walk = (node, path, depth) => {
     if (!node || node.url) return;
     if (depth > 0 && path) {
       byId.set(node.id, path);
       if (!byPath.has(path)) byPath.set(path, node.id);
+      const legacyPath = path.split(" / ").slice(1).join(" / ");
+      if (legacyPath) {
+        if (!byLegacyPath.has(legacyPath)) byLegacyPath.set(legacyPath, []);
+        byLegacyPath.get(legacyPath).push(node.id);
+      }
     }
     for (const child of node.children || []) {
       const childPath = depth === 0 ? (child.title || "")
-        : depth === 1 ? (child.title || "")
         : `${path} / ${child.title}`;
       walk(child, childPath, depth + 1);
     }
   };
   for (const root of tree || []) walk(root, "", 0);
-  return { byId, byPath };
+  return { byId, byPath, byLegacyPath };
+}
+// 復元時のフォルダ解決。IDが現存すればIDを優先し、無い場合だけパスで探す。
+// パスは最上位名ありを先に、旧形式（最上位名なし）は候補が1件のときだけ使う。
+function resolveFolderId(id, path, { byId, byPath, byLegacyPath }) {
+  if (id && byId.has(id)) return id;
+  if (path && byPath.has(path)) return byPath.get(path);
+  const legacyCandidates = path ? byLegacyPath.get(path) : null;
+  if (legacyCandidates?.length === 1) return legacyCandidates[0];
+  return "";
 }
 
 async function exportState() {
+  if (!loaded || busyTask || operationStarting) return;
+  operationStarting = true;
+  try {
+    // 別タブでバッチ実行・復元中なら、その結果が含まれない場合がある旨を添える。
+    // 書き出し自体は止めない（救済経路を塞がない）。
+    const { acquired } = await withOperationLock(() => exportStateInner(false));
+    if (!acquired) await exportStateInner(true);
+  } finally { operationStarting = false; }
+}
+async function exportStateInner(otherTabBusy) {
   if (!acquireBusy("export")) return;
   try {
-    await save();
+    // 事前の保存が失敗しても（容量上限など）、保存済みの状態から書き出す。
+    // 救済のための書き出しまで塞がないため。未保存分は含まれない。
+    let saveFailed = false;
+    try {
+      await save();
+    } catch (error) {
+      saveFailed = true;
+      console.error(error);
+    }
     const state = await chrome.storage.local.get(BACKUP_KEYS);
     const tree = await chrome.bookmarks.getTree();
     const { byId } = folderPathsFromTree(tree);
@@ -1940,6 +2445,10 @@ async function exportState() {
         presetId: preset.id,
         folders: preset.folderIds.map(id => ({ id, path: byId.get(id) || "" }))
       }));
+    // テーマはlocalStorage側が正。書き出しへ含めて復元できるようにする
+    const currentTheme = savedTheme();
+    if (currentTheme) state.theme = currentTheme;
+    else delete state.theme;
     const payload = {
       app: "update-checker",
       formatVersion: 1,
@@ -1955,7 +2464,12 @@ async function exportState() {
     a.download = `update-checker-backup-${stamp}.json`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-    render("記録を書き出しました");
+    render(saveFailed
+      ? "保存できなかったため、保存済みの記録を書き出しました（画面の未保存分は含まれていません）"
+      : otherTabBusy
+        ? "記録を書き出しました（別のタブで作業中のため、その結果は含まれていない場合があります）"
+        : "記録を書き出しました");
+    refreshStorageUsage();
   } finally {
     releaseBusy("export");
   }
@@ -2040,7 +2554,7 @@ function validateBackupState(state) {
   for (const key of ["uiHidden", "groupTabs", "includeShorts", "batchSizeMigratedTo10"]) {
     if (hasBackupKey(state, key) && typeof state[key] !== "boolean") return false;
   }
-  for (const key of ["lastAddedMessage", "targetFolderId", "targetFolderName", "holdDuration", "displayDensity"]) {
+  for (const key of ["lastAddedMessage", "targetFolderId", "targetFolderName", "holdDuration", "tabOpenOrder", "displayDensity", "theme"]) {
     if (hasBackupKey(state, key) && typeof state[key] !== "string") return false;
   }
   if (hasBackupKey(state, "presets")) {
@@ -2090,14 +2604,19 @@ function normalizeBackup(data) {
     return {
       state: data.state,
       exportedAt: data.exportedAt || "",
+      formatVersion: typeof data.formatVersion === "number" ? data.formatVersion : 1,
       targetFolders: Array.isArray(data.targetFolders) ? data.targetFolders : [],
       presetFolders: Array.isArray(data.presetFolders) ? data.presetFolders : [],
       legacy: false
     };
   }
   if (hasBackupKey(data, "queue") || hasBackupKey(data, "processed")) {
-    // 旧形式（未確認と確認済みだけの書き出し）も読めるようにする
-    const state = { queue: data.queue || [], processed: data.processed || [] };
+    // 旧形式（未確認と確認済みだけの書き出し）も読めるようにする。
+    // ファイルに無い側へ空配列を入れると、置き換え復元で今の記録が
+    // 消えてしまうため、ある項目だけを入れる。
+    const state = {};
+    if (hasBackupKey(data, "queue")) state.queue = data.queue;
+    if (hasBackupKey(data, "processed")) state.processed = data.processed;
     if (!validateBackupState(state)) return null;
     return {
       state,
@@ -2181,13 +2700,21 @@ function mergeBackupState(currentRaw, incomingRaw) {
   }
   merged.backfillState = { ...incoming.backfillState, ...current.backfillState };
   merged.updateSelection = { ...incoming.updateSelection, ...current.updateSelection };
-  // 直前バッチは今の分を優先し、今が空の場合だけファイル分を採用する
+  // 直前バッチは今の分を優先し、今が空の場合だけファイル分を採用する。
+  // 確認済みが無いファイルでは正規化で直前バッチが空に落ちるため、
+  // その場合はファイル分をそのまま取り直してから絞る。
+  const incomingLastBatch = hasBackupKey(incomingRaw, "lastBatch") &&
+      !hasBackupKey(incomingRaw, "processed")
+    ? normalizeItems(asObject(incomingRaw).lastBatch)
+    : incoming.lastBatch;
   merged.lastBatch = current.lastBatch.length ? current.lastBatch
-    : incoming.lastBatch.filter(item =>
+    : incomingLastBatch.filter(item =>
         processedByKey.has(keyOf(item)) && !queueByKey.has(keyOf(item)));
   merged.includeShorts = current.includeShorts;
   merged.holdDuration = current.holdDuration;
+  merged.tabOpenOrder = current.tabOpenOrder;
   merged.displayDensity = current.displayDensity;
+  merged.theme = current.theme;
   // 登録チャンネルは和集合（同じチャンネルは今の方を優先）
   const regById = new Map();
   for (const c of [...incoming.registeredChannels, ...current.registeredChannels]) {
@@ -2232,8 +2759,13 @@ function replaceBackupState(currentRaw, incomingRaw) {
   for (const key of ["queue", "processed", "lastBatch", "channelIds", "seenVideoIds", "checkedChannelIds", "feedUrls", "manualFeedUrls",
                      "pendingFeedOrigins", "permissionDialogShownOrigins", "checkedWebSources", "backfillState", "batchSize", "uiHidden",
                      "lastAddedMessage", "groupTabs", "includeShorts", "updateSelection",
-                     "holdDuration", "displayDensity"]) {
+                     "holdDuration", "displayDensity", "theme"]) {
     if (!hasBackupKey(raw, key)) replaced[key] = current[key];
+  }
+  if (hasBackupKey(raw, "lastBatch") && !hasBackupKey(raw, "processed")) {
+    // 確認済みが無いファイルでは正規化で直前バッチが空に落ちるため、
+    // ファイル分をそのまま残す（最後の正規化で今の確認済みに合わせて整える）
+    replaced.lastBatch = normalizeItems(raw.lastBatch);
   }
   if (!hasBackupKey(raw, "registeredChannels")) {
     replaced.registeredChannels = current.registeredChannels; // 旧記録では今の登録を残す
@@ -2258,18 +2790,28 @@ async function resolveBackupFolders(backup) {
   // 別プロフィールではブックマークIDが変わるため、IDが無ければパスで探し直す
   const state = normalizeStateObject(backup.state);
   const rawState = asObject(backup.state);
-  for (const key of ["channelIds", "seenVideoIds", "checkedChannelIds", "feedUrls", "manualFeedUrls",
+  // ファイルに無い項目は削除して「今の値を残す」対象にする。
+  // 未確認・確認済み・直前バッチも含める（正規化で埋まった空配列が
+  // 残ると、置き換え復元が「ファイルにあった」と誤認して消してしまう）。
+  for (const key of ["queue", "processed", "lastBatch",
+                     "channelIds", "seenVideoIds", "checkedChannelIds", "feedUrls", "manualFeedUrls",
                      "pendingFeedOrigins", "permissionDialogShownOrigins", "checkedWebSources", "backfillState", "batchSize",
                      "uiHidden", "lastAddedMessage", "groupTabs", "includeShorts",
-                     "updateSelection", "registeredChannels", "holdDuration", "displayDensity"]) {
+                     "updateSelection", "registeredChannels", "holdDuration", "tabOpenOrder", "displayDensity", "theme"]) {
     if (!hasBackupKey(rawState, key)) delete state[key];
+  }
+  if (hasBackupKey(rawState, "lastBatch") && !hasBackupKey(rawState, "processed")) {
+    // 確認済みが無いファイルでは、正規化で直前バッチが空に落ちる。
+    // ファイル分をそのまま残し、復元先の確認済みと合わせて最後に整える。
+    state.lastBatch = normalizeItems(rawState.lastBatch);
   }
   let hasFolderSetting = hasBackupKey(rawState, "presets") ||
     hasBackupKey(rawState, "targetFolderIds") ||
     hasBackupKey(rawState, "targetFolderId");
   if (!hasBackupKey(rawState, "selectedPresetId")) delete state.selectedPresetId;
   const tree = await chrome.bookmarks.getTree();
-  const { byId, byPath } = folderPathsFromTree(tree);
+  const folderPaths = folderPathsFromTree(tree);
+  const { byId } = folderPaths;
   const pathByOldId = new Map(asArray(backup.targetFolders)
     .filter(f => f && typeof f === "object")
     .map(f => [f.id, f.path]));
@@ -2288,16 +2830,11 @@ async function resolveBackupFolders(backup) {
     const resolved = [];
     for (const id of ids) {
       const path = paths?.get(id) || pathByOldId.get(id);
-      const found = path ? byPath.get(path) : null;
+      const found = resolveFolderId(id, path, folderPaths);
       if (found) {
         resolved.push(found);
         resolvedIdByOldId.set(id, found);
         if (found !== id) pathResolved = true;
-        continue;
-      }
-      if (byId.has(id)) {
-        resolved.push(id);
-        resolvedIdByOldId.set(id, id);
         continue;
       }
       missingIds.add(id);
@@ -2336,8 +2873,7 @@ async function resolveBackupFolders(backup) {
       if (!oldFolderIds.length) return item;
       const folderIds = [...new Set(oldFolderIds
         .map(id => resolvedIdByOldId.get(id) ||
-          (pathByOldId.get(id) ? byPath.get(pathByOldId.get(id)) : "") ||
-          (byId.has(id) ? id : ""))
+          resolveFolderId(id, pathByOldId.get(id), folderPaths))
         .filter(Boolean))];
       const next = { ...item, source_folder_ids: folderIds };
       if (!folderIds.length && !next.source_registered && !next.legacy_preset_id) {
@@ -2363,6 +2899,114 @@ async function resolveBackupFolders(backup) {
 
 let pendingRestore = null;
 
+// 置き換えで消える今の件数。ファイルに無い項目は残るため、その旨も出す。
+// incomingCountsはファイルにある項目だけ件数を持ち、無い項目はnull。
+function restoreIncomingCounts(state) {
+  return {
+    queue: Array.isArray(state?.queue) ? state.queue.length : null,
+    processed: Array.isArray(state?.processed) ? state.processed.length : null
+  };
+}
+function replaceRestoreNoteText(currentCounts, incomingCounts) {
+  const parts = [];
+  const kept = [];
+  if (incomingCounts.queue !== null) parts.push(`未確認${currentCounts.queue}件`);
+  else kept.push("未確認");
+  if (incomingCounts.processed !== null) parts.push(`確認済み${currentCounts.processed}件`);
+  else kept.push("確認済み");
+  if (!parts.length) return "置き換えても、今の未確認・確認済みは消えません。";
+  return `置き換えると、今の${parts.join("・")}が消えます。` +
+    (kept.length ? `ファイルに無い${kept.join("・")}は残ります。` : "");
+}
+function updateRestoreReplaceNote() {
+  const el = $("restoreReplaceNote");
+  if (!el) return;
+  const mode = document.querySelector('input[name="restoreMode"]:checked')?.value;
+  if (!pendingRestore) {
+    el.hidden = true;
+    el.textContent = "";
+    return;
+  }
+  if (mode === "replace") {
+    el.textContent = t(replaceRestoreNoteText(
+      pendingRestore.previewCurrentCounts, pendingRestore.incomingCounts) +
+      "設定はファイルの設定に戻ります。", { fragments: false });
+  } else {
+    const merged = pendingRestore.mergedCounts;
+    el.textContent = t(merged
+      ? `統合後の見込み: 未確認${merged.queue}件・確認済み${merged.processed}件・既知記録${merged.seen}件。設定は今のままです（置き換えではファイルの設定に戻ります）。`
+      : "設定は今のままです（置き換えではファイルの設定に戻ります）。", { fragments: false });
+  }
+  el.hidden = false;
+}
+// 置き換え実行直前の追加確認。プレビュー後に今の件数が変わった場合、
+// ファイルが空に近い場合、結果が0件になる場合（空ガード）に文を返す。
+// どれにも当てはまらなければ空文字（確認なしで実行する）。
+function replaceRestoreConfirmMessage({ previewCounts, currentCounts, incomingCounts, afterCounts }) {
+  const lines = [];
+  if (previewCounts &&
+      (previewCounts.queue !== currentCounts.queue ||
+       previewCounts.processed !== currentCounts.processed)) {
+    lines.push(
+      `プレビュー後に今の記録が変わりました（今の未確認${currentCounts.queue}件・確認済み${currentCounts.processed}件）。`);
+  }
+  const presentCounts = [incomingCounts.queue, incomingCounts.processed]
+    .filter(value => value !== null);
+  const presentCurrentTotal =
+    (incomingCounts.queue !== null ? currentCounts.queue : 0) +
+    (incomingCounts.processed !== null ? currentCounts.processed : 0);
+  if (presentCounts.length && presentCounts.every(value => value === 0) &&
+      presentCurrentTotal > 0) {
+    if (incomingCounts.queue !== null && incomingCounts.processed !== null) {
+      lines.push("ファイルの未確認と確認済みはどちらも0件です。");
+    } else if (incomingCounts.queue !== null) {
+      lines.push("ファイルの未確認は0件です。");
+    } else {
+      lines.push("ファイルの確認済みは0件です。");
+    }
+  }
+  const beforeTotal = currentCounts.queue + currentCounts.processed;
+  const afterTotal = afterCounts.queue + afterCounts.processed;
+  if (isEmptyingRecords(beforeTotal, afterTotal)) {
+    lines.push(`この復元で未確認と確認済みの記録の合計が${beforeTotal}件から0件になります。`);
+  }
+  if (!lines.length) return "";
+  lines.push("置き換えて復元しますか？");
+  return lines.join("\n");
+}
+
+// 壊れたファイルの理由を可能な範囲で具体化する
+function backupErrorReason(data) {
+  if (data === null || data === undefined) return "中身が空です";
+  if (Array.isArray(data)) return "未確認カードの形式が正しくありません";
+  if (!isPlainObject(data)) return "記録ファイルの形式ではありません";
+  if (data.app === "update-checker") {
+    if (!isPlainObject(data.state)) return "記録データ（state）がありません";
+    for (const key of ["queue", "processed", "lastBatch"]) {
+      if (hasBackupKey(data.state, key) && !Array.isArray(data.state[key])) {
+        return `${key} の形式が正しくありません`;
+      }
+      if (hasBackupKey(data.state, key) && !validateBackupItems(data.state[key])) {
+        return `${key} の中身が正しくありません（URLや項目の型を確認してください）`;
+      }
+    }
+    if (hasBackupKey(data.state, "presets") &&
+        (!Array.isArray(data.state.presets) ||
+         data.state.presets.length > MAX_PRESETS)) {
+      return "プリセットの形式が正しくありません";
+    }
+    if (hasBackupKey(data, "formatVersion") &&
+        typeof data.formatVersion !== "number") {
+      return "形式バージョン（formatVersion）が正しくありません";
+    }
+    return "記録データの項目形式が正しくありません";
+  }
+  if (hasBackupKey(data, "queue") || hasBackupKey(data, "processed") ||
+      hasBackupKey(data, "bookmarks")) {
+    return "旧形式の記録の中身が正しくありません";
+  }
+  return "このアプリの記録ファイルではありません";
+}
 async function onRestoreFile(file) {
   if (!loaded || busyTask || restoreApplying || presetMigrationPending ||
       $("restoreDialog").open) return;
@@ -2371,15 +3015,22 @@ async function onRestoreFile(file) {
     return;
   }
   let backup = null;
+  let parsedBackup = null;
+  let parseFailed = false;
   try {
     const text = await file.text();
     if (text.length > MAX_RESTORE_FILE_BYTES) throw new Error("file too large");
-    backup = normalizeBackup(JSON.parse(text));
+    if (!text.trim()) throw new Error("empty");
+    parsedBackup = JSON.parse(text);
+    backup = normalizeBackup(parsedBackup);
   } catch (error) {
     backup = null;
+    parseFailed = true;
   }
   if (!backup) {
-    render("復元できませんでした: 記録ファイルとして読めません");
+    render(`復元できませんでした: ${parseFailed
+      ? "JSONとして読めません（ファイルが壊れているか、記録ファイルではありません）"
+      : backupErrorReason(parsedBackup)}`);
     return;
   }
   let resolved;
@@ -2392,13 +3043,17 @@ async function onRestoreFile(file) {
   const { state, missing, hasFolderSetting } = resolved;
   const rawState = asObject(backup.state);
   pendingRestore = { ...backup, state, missing, hasFolderSetting,
-    // stateは正規化済みで常にキーを持つため、元ファイルにあったか（nullは欠落）を別に覚える
+    previewCurrentCounts: { queue: queue.length, processed: processed.length },
+    incomingCounts: restoreIncomingCounts(state),
+    // 元ファイルにあったか（nullは欠落）を別に覚える
     hasRegisteredChannels: hasBackupKey(rawState, "registeredChannels"),
     hasPendingFeedOrigins: hasBackupKey(rawState, "pendingFeedOrigins"),
     hasPermissionDialogShownOrigins: hasBackupKey(rawState, "permissionDialogShownOrigins"),
     hasHoldDuration: hasBackupKey(rawState, "holdDuration"),
+    hasTabOpenOrder: hasBackupKey(rawState, "tabOpenOrder"),
     hasDisplayDensity: hasBackupKey(rawState, "displayDensity"),
-    hasManualFeedUrls: hasBackupKey(rawState, "manualFeedUrls") };
+    hasManualFeedUrls: hasBackupKey(rawState, "manualFeedUrls"),
+    hasTheme: hasBackupKey(rawState, "theme") };
   const exportedDate = backup.exportedAt ? new Date(backup.exportedAt) : null;
   const when = exportedDate && Number.isFinite(exportedDate.getTime())
     ? exportedDate.toLocaleString(window.I18N?.locale() || "ja-JP") : "不明";
@@ -2419,23 +3074,42 @@ async function onRestoreFile(file) {
   if (hasBackupKey(rawState, "registeredChannels")) {
     segments.push(`登録チャンネル ${state.registeredChannels?.length || 0}件`);
   }
+  // 統合後の見込み件数（重複・確認済み優先を反映した実結果の見積もり）
+  const mergedPreview = mergeBackupState(
+    { ...currentSavePayload(), theme: savedTheme() || "" }, state);
+  pendingRestore.mergedCounts = {
+    queue: mergedPreview.queue.length,
+    processed: mergedPreview.processed.length,
+    seen: mergedPreview.seenVideoIds.length
+  };
+  const settingKeys = ["batchSize", "uiHidden", "groupTabs", "holdDuration",
+    "tabOpenOrder", "displayDensity", "theme", "includeShorts"];
+  const hasSettings = settingKeys.some(key => hasBackupKey(rawState, key));
+  pendingRestore.hasSettings = hasSettings;
   $("restoreSummary").innerHTML =
-    `書き出し日時: ${escapeHtml(when)}<br>` +
-    (segments.length ? escapeHtml(segments.join("／")) : "復元できる記録がありません") +
-    (missing ? `<br>見つからなかった対象フォルダが${missing}件あります（その分は復元されません）` : "") +
+    `${escapeHtml(t(`書き出し日時: ${when}`, { fragments: false }))}<br>` +
+    (segments.length ? escapeHtml(t(segments.join("／"), { fragments: false }))
+      : hasSettings ? escapeHtml(t("設定だけのファイルです（統合では設定は今のまま、置き換えではファイルの設定に戻ります）"))
+      : escapeHtml(t("復元できる記録がありません"))) +
+    (backup.formatVersion > 1
+      ? `<br>${escapeHtml(t(`新しい形式（formatVersion ${backup.formatVersion}）のファイルです。一部の項目は復元されない場合があります`, { fragments: false }))}`
+      : "") +
+    (missing ? `<br>${escapeHtml(t(`見つからなかった対象フォルダが${missing}件あります（その分は復元されません）`, { fragments: false }))}` : "") +
     (() => {
       const currentIds = new Set(presets.map(preset => preset.id));
       const incomingNew = (state.presets || [])
         .filter(preset => !currentIds.has(preset.id)).length;
       const dropped = Math.max(0, presets.length + incomingNew - MAX_PRESETS);
       return dropped
-        ? `<br>統合する場合、プリセット上限により${dropped}件は統合されません`
+        ? `<br>${escapeHtml(t(`統合する場合、プリセット上限により${dropped}件は統合されません`, { fragments: false }))}`
         : "";
     })() +
-    (backup.legacy ? "<br>旧形式のファイルのため、未確認と確認済みだけを復元します" : "");
+    (backup.legacy ? `<br>${escapeHtml(t("旧形式のファイルのため、未確認と確認済みだけを復元します"))}` : "");
   const mergeRadio = document.querySelector('input[name="restoreMode"][value="merge"]');
   if (mergeRadio) mergeRadio.checked = true; // 開くたび統合選択へ戻す
-  pendingRestore.hasRecords = segments.length > 0;
+  delete $("restoreSummary").dataset.restoreError;
+  updateRestoreReplaceNote();
+  pendingRestore.hasRecords = segments.length > 0 || hasSettings;
   $("restoreOk").disabled = !pendingRestore.hasRecords;
   for (const radio of document.querySelectorAll('input[name="restoreMode"]')) {
     radio.disabled = !pendingRestore.hasRecords;
@@ -2452,11 +3126,26 @@ function setRestoreApplying(applying) {
   }
 }
 async function applyRestore() {
+  if (!pendingRestore || !pendingRestore.hasRecords || restoreApplying ||
+      operationStarting) return;
+  operationStarting = true;
+  try {
+    const { acquired } = await withOperationLock(applyRestoreInner);
+    if (!acquired) {
+      const busyNote = "別のタブで作業中です。終わってからもう一度「復元する」を押してください";
+      if (!$("restoreSummary").textContent.includes(busyNote)) {
+        $("restoreSummary").innerHTML += `<br>${escapeHtml(t(busyNote))}`;
+      }
+      render(busyNote);
+    }
+  } finally { operationStarting = false; }
+}
+async function applyRestoreInner() {
   if (!pendingRestore || !pendingRestore.hasRecords || restoreApplying) return;
   if (!acquireBusy("restore")) {
     const busyNote = "他の作業が終わってから、もう一度「復元する」を押してください";
     if (!$("restoreSummary").textContent.includes(busyNote)) {
-      $("restoreSummary").innerHTML += `<br>${busyNote}`;
+      $("restoreSummary").innerHTML += `<br>${escapeHtml(t(busyNote))}`;
     }
     return;
   }
@@ -2468,6 +3157,7 @@ async function applyRestore() {
     // 読み取り→統合/置き換え→保存を他タブの保存と直列化する
     await withStorageWriteLock(async () => {
       const current = await chrome.storage.local.get(BACKUP_KEYS);
+      if (savedTheme()) current.theme = savedTheme();
       const next = mode === "replace"
         ? replaceBackupState(current, restore.state)
         : mergeBackupState(current, restore.state);
@@ -2475,8 +3165,9 @@ async function applyRestore() {
           (!restore.hasFolderSetting || !restore.hasRegisteredChannels ||
            !restore.hasPendingFeedOrigins || !restore.hasPermissionDialogShownOrigins ||
            !restore.hasHoldDuration ||
+           !restore.hasTabOpenOrder ||
            !restore.hasDisplayDensity ||
-           !restore.hasManualFeedUrls)) {
+           !restore.hasManualFeedUrls || !restore.hasTheme)) {
         // 旧形式（対象フォルダ設定・登録チャンネルなし）は今の設定を残す
         const cur = normalizeStateObject(current);
         if (!restore.hasFolderSetting) {
@@ -2500,15 +3191,43 @@ async function applyRestore() {
         if (!restore.hasHoldDuration) {
           next.holdDuration = cur.holdDuration;
         }
+        if (!restore.hasTabOpenOrder) {
+          next.tabOpenOrder = cur.tabOpenOrder;
+        }
         if (!restore.hasDisplayDensity) {
           next.displayDensity = cur.displayDensity;
         }
         if (!restore.hasManualFeedUrls) {
           next.manualFeedUrls = cur.manualFeedUrls;
         }
+        if (!restore.hasTheme) next.theme = cur.theme;
       }
       // 保存前に必ず同じ正規化を通す
-      await chrome.storage.local.set(normalizeStateObject(next));
+      const normalizedNext = normalizeStateObject(next);
+      if (mode === "replace") {
+        const currentState = normalizeStateObject(current);
+        const message = replaceRestoreConfirmMessage({
+          previewCounts: restore.previewCurrentCounts,
+          currentCounts: {
+            queue: currentState.queue.length,
+            processed: currentState.processed.length
+          },
+          incomingCounts: restore.incomingCounts,
+          afterCounts: {
+            queue: normalizedNext.queue.length,
+            processed: normalizedNext.processed.length
+          }
+        });
+        if (message && (document.hidden || !confirm(t(message)))) {
+          throw new Error(t("置き換え復元を止めました（記録は消えていません）"));
+        }
+      }
+      await chrome.storage.local.set(normalizedNext);
+      if (mode === "replace" && ["light", "dark"].includes(normalizedNext.theme)) {
+        themeOverride = normalizedNext.theme;
+        try { localStorage.setItem("theme", normalizedNext.theme); } catch {}
+        applyTheme();
+      }
     });
     if (pendingRestore === restore) pendingRestore = null;
     $("restoreDialog").close();
@@ -2521,8 +3240,11 @@ async function applyRestore() {
     }
   } catch (error) {
     // 保存に失敗した場合はダイアログを閉じず、今の記録も消さない
-    $("restoreSummary").innerHTML +=
-      `<br>${escapeHtml(`復元できませんでした: ${error.message}`)}`;
+    const restoreError = `復元できませんでした: ${error.message}`;
+    if ($("restoreSummary").dataset.restoreError !== restoreError) {
+      $("restoreSummary").dataset.restoreError = restoreError;
+      $("restoreSummary").innerHTML += `<br>${escapeHtml(t(restoreError, { fragments: false }))}`;
+    }
     render(`復元できませんでした: ${error.message}`);
   } finally {
     setRestoreApplying(false);
@@ -2532,7 +3254,7 @@ async function applyRestore() {
 
 function applyUiVisibility() {
   document.body.classList.toggle("ui-hidden", uiHidden);
-  $("toggleUi").textContent = uiHidden ? "UIを表示" : "UIを隠す";
+  $("toggleUi").textContent = t(uiHidden ? "UIを表示" : "UIを隠す");
 }
 async function toggleUi() {
   if (!loaded) return;
@@ -2565,7 +3287,7 @@ document.addEventListener("keydown", e => {
   toggleUi().catch(() => {});
 });
 $("list").addEventListener("change", e => {
-  if (!loaded || batchRunning || busyTask) return;
+  if (!loaded || batchRunning || busyTask || showHeld) return;
   if (e.target.matches("input[type=checkbox][data-key]")) {
     const previousSelection = new Map(selectionState);
     const key = e.target.dataset.key;
@@ -2906,6 +3628,14 @@ $("list").addEventListener("click", async e => {
     }
   };
   const previousHeldUntil = target.held_until;
+  // 保留中表示のまま期限が切れたカードの「解除」は再保留にしない。
+  // 何も保存せず、期限切れを掃除して再描画だけする。
+  if (showHeld && previousHeldUntil && !isHeld(target)) {
+    pruneExpiredHolds();
+    render();
+    restoreFocus();
+    return;
+  }
   const releasing = showHeld && isHeld(target);
   const duration = holdDuration;
   const attemptedHeldUntil = releasing ? undefined : heldUntilForDuration(duration);
@@ -2920,6 +3650,15 @@ $("list").addEventListener("click", async e => {
   restoreFocus();
   try {
     await savePartial({ queue });
+    // 他タブとの競合で採用されなかった解除・延長を、画面とバッジへ反映する。
+    // マージ結果はsavePartial側でメモリへ取り込み済み。
+    const adopted = queue.find(v => keyOf(v) === key);
+    if (adopted && (adopted.held_until || undefined) !== attemptedHeldUntil) {
+      render("別のタブの変更が優先されました");
+    } else {
+      render();
+    }
+    restoreFocus();
   } catch (error) {
     // 後続の変更を巻き戻さないよう、このカードが試行値のままの場合だけ戻す
     queue = queue.map(v => {
@@ -2951,6 +3690,23 @@ $("holdDuration").addEventListener("change", async () => {
     render(`設定を保存できませんでした: ${error.message}`);
   }
 });
+$("tabOpenOrder").addEventListener("change", async () => {
+  const select = $("tabOpenOrder");
+  if (!loaded || busyTask) { select.value = tabOpenOrder; return; }
+  const previous = tabOpenOrder;
+  tabOpenOrder = normalizeTabOpenOrder(select.value);
+  const attempted = tabOpenOrder;
+  select.value = tabOpenOrder;
+  try {
+    await savePartial({ tabOpenOrder });
+  } catch (error) {
+    if (tabOpenOrder === attempted) {
+      tabOpenOrder = previous;
+      select.value = previous;
+    }
+    render(`設定を保存できませんでした: ${error.message}`);
+  }
+});
 $("clearFilter").addEventListener("click", () => {
   clearTimeout(queueSearchTimer); queueSearchTimer = null;
   queueSearchText = "";
@@ -2972,7 +3728,7 @@ $("groupTabs").addEventListener("change", async () => {
   }
 });
 $("checkAll").addEventListener("click", () => {
-  if (!loaded || batchRunning || busyTask || presetMigrationPending) return;
+  if (!loaded || batchRunning || busyTask || presetMigrationPending || showHeld) return;
   if (consumePendingQueueSearch()) return;
   const previousSelection = new Map(selectionState);
   document.querySelectorAll("#list input[type=checkbox]").forEach(el => {
@@ -2983,7 +3739,7 @@ $("checkAll").addEventListener("click", () => {
   refreshExecuteButton();
 });
 $("uncheckAll").addEventListener("click", () => {
-  if (!loaded || batchRunning || busyTask || presetMigrationPending) return;
+  if (!loaded || batchRunning || busyTask || presetMigrationPending || showHeld) return;
   if (consumePendingQueueSearch()) return;
   const previousSelection = new Map(selectionState);
   document.querySelectorAll("#list input[type=checkbox]").forEach(el => {
@@ -3016,14 +3772,19 @@ $("restoreFile").addEventListener("change", async e => {
   e.target.value = "";
   if (file) await onRestoreFile(file);
 });
+for (const radio of document.querySelectorAll('input[name="restoreMode"]')) {
+  radio.addEventListener("change", updateRestoreReplaceNote);
+}
 $("restoreCancel").addEventListener("click", () => {
   if (restoreApplying) return;
   pendingRestore = null;
+  updateRestoreReplaceNote();
   $("restoreDialog").close();
 });
 $("restoreDialog").addEventListener("cancel", event => {
   if (restoreApplying) { event.preventDefault(); return; }
   pendingRestore = null;
+  updateRestoreReplaceNote();
 });
 // ---- 登録チャンネルCSV（Google Takeout）取り込み ----
 function parseCsvRows(text) {
@@ -3077,7 +3838,7 @@ async function importSubscriptionsCsv(file) {
     const parsed = parseSubscriptionsCsv(await file.text());
     if (!parsed.length) {
       const message = "登録チャンネルCSVとして読めませんでした（チャンネルIDが見つかりません）";
-      if ($("subscriptionsDialogError")) $("subscriptionsDialogError").textContent = message;
+      if ($("subscriptionsDialogError")) $("subscriptionsDialogError").textContent = t(message, { fragments: false });
       render(message);
       return;
     }
@@ -3097,7 +3858,7 @@ async function importSubscriptionsCsv(file) {
       await save();
     } catch (error) {
       const message = `登録チャンネルCSVを取り込めませんでした: ${error.message}`;
-      if ($("subscriptionsDialogError")) $("subscriptionsDialogError").textContent = message;
+      if ($("subscriptionsDialogError")) $("subscriptionsDialogError").textContent = t(message, { fragments: false });
       await reloadOrRollback(() => {
         registeredChannels = prevRegistered;
         checkedChannelIds = prevChecked;
@@ -3113,10 +3874,9 @@ async function importSubscriptionsCsv(file) {
 }
 function renderRegisteredChannels(busy = !loaded || Boolean(busyTask)) {
   const count = registeredChannels.length;
-  const el = $("registeredChannelsCount");
-  if (el) el.textContent = `登録チャンネル ${count}件`;
+  renderTargetBreakdown();
   const dialogCount = $("registeredChannelsDialogCount");
-  if (dialogCount) dialogCount.textContent = `${count}件`;
+  if (dialogCount) dialogCount.textContent = t(`${count}件`, { fragments: false });
   const importButton = $("importSubscriptions");
   if (importButton) importButton.disabled = busy;
   const btn = $("clearSubscriptions");
@@ -3143,7 +3903,7 @@ $("clearSubscriptions").addEventListener("click", async () => {
       await save();
     } catch (error) {
       const message = `登録チャンネルの巡回を解除できませんでした: ${error.message}`;
-      if ($("subscriptionsDialogError")) $("subscriptionsDialogError").textContent = message;
+      if ($("subscriptionsDialogError")) $("subscriptionsDialogError").textContent = t(message, { fragments: false });
       await reloadOrRollback(() => { registeredChannels = prevRegistered; }, message);
       render(message);
       return;
@@ -3160,7 +3920,7 @@ $("subscriptionsFile").addEventListener("change", async e => {
   e.target.value = "";
   if (file) await importSubscriptionsCsv(file).catch(error => {
     const message = `登録チャンネルCSVを取り込めませんでした: ${error.message}`;
-    if ($("subscriptionsDialogError")) $("subscriptionsDialogError").textContent = message;
+    if ($("subscriptionsDialogError")) $("subscriptionsDialogError").textContent = t(message, { fragments: false });
     render(message);
   });
 });
@@ -3271,11 +4031,11 @@ function renderPresetControls() {
     presetMigrationPending || !selectedPreset();
   const note = $("targetFolderNote");
   if (note) {
-    note.textContent = selectedPresetId === "__all__"
+    note.textContent = t(selectedPresetId === "__all__"
       ? "「全て」表示中は対象フォルダを変更できません。編集するプリセットを選んでください。"
       : !presets.length
         ? "プリセットを作成すると、対象フォルダを選べるようになります。"
-        : "フォルダ名を変更・移動しても同期は続きます。";
+        : "フォルダ名を変更・移動しても同期は続きます。");
   }
   updateTargetFolderSummary();
 }
@@ -3352,7 +4112,7 @@ async function savePresetState(nextPresets, nextSelectedPresetId) {
     if ($("presetDialog")?.open) {
       render();
       renderPresetDialog();
-      $("presetDialogError").textContent = `プリセットを保存できませんでした: ${error.message}`;
+      $("presetDialogError").textContent = t(`プリセットを保存できませんでした: ${error.message}`, { fragments: false });
     } else {
       // ダイアログを閉じた後の失敗も、巻き戻しを無言にしない
       render(`プリセットを保存できませんでした: ${error.message}`);
@@ -3360,12 +4120,14 @@ async function savePresetState(nextPresets, nextSelectedPresetId) {
     throw error;
   } finally {
     presetSaving = false;
+    // プリセット切替・種別変更で対象範囲が変わるため未許可数を数え直す
+    refreshPermissionStatus().catch(() => {});
     renderPresetControls();
     if ($("presetDialog")?.open) {
       renderPresetDialog();
       if (saveError) {
         $("presetDialogError").textContent =
-          `プリセットを保存できませんでした: ${saveError.message}`;
+          t(`プリセットを保存できませんでした: ${saveError.message}`, { fragments: false });
       }
     }
   }
@@ -3399,7 +4161,7 @@ function renderPresetDialog() {
       <div>
         <input class="preset-name-input" type="text" maxlength="80" value="${escapeHtml(preset.name)}"
           data-preset-name="${escapeHtml(preset.id)}" aria-label="${isEnglishUi() ? "Preset name" : "プリセット名"}: ${escapeHtml(displayPresetName(preset))}">
-        <div class="preset-meta">対象フォルダ ${preset.folderIds.length}件／${escapeHtml(presetTypeSummary(preset))}${preset.includeRegistered ? "／登録チャンネルCSVを含む" : ""}</div>
+        <div class="preset-meta">${escapeHtml(t(`対象フォルダ ${existingFolderCount(preset)}件／${presetTypeSummary(preset)}${preset.includeRegistered ? "／登録チャンネルCSVを含む" : ""}`, { fragments: false }))}</div>
       </div>
       <div class="preset-actions">
         <button type="button" data-preset-action="edit" data-preset-id="${escapeHtml(preset.id)}">編集</button>
@@ -3554,7 +4316,7 @@ $("presetList").addEventListener("change", async event => {
     const name = nameInput.value.trim().slice(0, 80);
     if (!preset || !name) {
       renderPresetDialog();
-      $("presetDialogError").textContent = "プリセット名を入力してください";
+      $("presetDialogError").textContent = t("プリセット名を入力してください");
       return;
     }
     presetEditingId = preset.id;
@@ -3577,7 +4339,7 @@ $("presetList").addEventListener("change", async event => {
   if (registeredBox) nextPreset.includeRegistered = registeredBox.checked;
   if (!nextPreset.types.video && !nextPreset.types.shorts && !nextPreset.types.web) {
     renderPresetDialog();
-    $("presetDialogError").textContent = "種別を1つ以上選んでください";
+    $("presetDialogError").textContent = t("種別を1つ以上選んでください");
     return;
   }
   await savePresetState(
@@ -3621,9 +4383,7 @@ $("presetList").addEventListener("click", async event => {
     const copy = {
       ...preset,
       id: newPresetId(),
-      name: uniquePresetName(document.body.classList.contains("lang-en")
-        ? `${displayPresetName(preset)} copy`
-        : `${preset.name}のコピー`),
+      name: uniquePresetName(`${preset.name}のコピー`),
       folderIds: [...preset.folderIds],
       types: { ...preset.types }
     };
@@ -3664,16 +4424,17 @@ function renderCheckStatus(message = "") {
     lastCheckProgressRenderAt = now;
   }
   const el = $("checkStatus");
-  if (el && message) el.textContent = message;
+  if (el && message) el.textContent = t(message, { fragments: false });
 }
 function activeBookmarkSummary() {
   if (!bookmarkSync) return null;
   if (selectedPresetId === "__all__" || !selectedPreset()) return bookmarkSync;
   return bookmarkSync.presetSummaries?.[selectedPresetId] || {
-    folderFound: selectedPreset().folderIds.length > 0,
+    folderFound: existingFolderCount(selectedPreset()) > 0,
     folderName: "",
     youtubeTotal: bookmarkSources.filter(source =>
       source.type !== "non_youtube" && source.type !== "invalid" &&
+      !isExcludedYoutubeSource(source) &&
       sourceMatchesPreset(source, selectedPreset())).length,
     webTotal: bookmarkSources.filter(source =>
       source.type === "non_youtube" && sourceMatchesPreset(source, selectedPreset())).length
@@ -3690,29 +4451,37 @@ function renderBookmarkStatus(message = "") {
   const el = $("bookmarkStatus");
   if (!el) return;
   updateTargetFolderSummary();
-  if (message) { el.textContent = message; return; }
+  if (message) { el.textContent = t(message, { fragments: false }); return; }
   if (!presets.length) {
-    el.textContent = "プリセットがありません。「プリセットを管理」から作成してください";
+    el.textContent = t("プリセットがありません。「プリセットを管理」から作成してください");
     return;
   }
-  if (!bookmarkSync) { el.textContent = "ブックマーク未同期"; return; }
+  if (!bookmarkSync) { el.textContent = t("ブックマーク未同期"); return; }
   if (bookmarkSync.syncError) {
-    el.textContent = `ブックマーク同期に失敗しました: ${bookmarkSync.syncError}`;
+    el.textContent = t(`ブックマーク同期に失敗しました: ${bookmarkSync.syncError}`, { fragments: false });
     return;
   }
   const summary = activeBookmarkSummary();
+  const statusSuffix =
+    (unpermittedSiteCount
+      ? `／アクセス未許可のサイトが${unpermittedSiteCount}件あります` : "") +
+    (excludedYoutubeSources().length
+      ? `／チャンネル形式でないYouTubeブックマークが${excludedYoutubeSources().length}件あるため対象外です` : "");
   if (!summary?.folderFound) {
     const registeredIncluded = activePresets().some(item => item.includeRegistered);
-    el.textContent = registeredIncluded && registeredChannels.length
+    el.textContent = t((registeredIncluded && registeredChannels.length
       ? `対象フォルダは未選択です。登録チャンネル${registeredChannels.length}件が新着チェックの対象です`
-      : "対象フォルダが選択されていません。「対象フォルダ」ボタンから選んでください";
+      : selectedFoldersAllDeleted()
+        ? "選択中の対象フォルダが見つかりません。ブックマークで削除された可能性があります。「対象フォルダ」ボタンから選び直してください"
+        : "対象フォルダが選択されていません。「対象フォルダ」ボタンから選んでください") + statusSuffix,
+      { fragments: false });
     return;
   }
   const when = bookmarkSync.lastSyncedAt
     ? new Date(bookmarkSync.lastSyncedAt).toLocaleString(window.I18N?.locale() || "ja-JP") : "";
-  el.textContent =
+  el.textContent = t(
     `同期済み: YouTube ${summary.youtubeTotal || 0}件・Web ${summary.webTotal || 0}件` +
-    (when ? `／${when}` : "");
+    (when ? `／${when}` : "") + statusSuffix, { fragments: false });
 }
 
 async function syncBookmarksFromFolder(reason = "manual") {
@@ -3729,11 +4498,27 @@ async function syncBookmarksFromFolder(reason = "manual") {
     storageBaseline.includeShorts = includeShorts;
     renderPresetControls();
   }
+  if (loaded && !checkedChannelIds.has("__shorts_checked_migrated__")) {
+    // 読み込み時に同期結果が無く移行を保留していた場合は、同期後の
+    // 対象範囲でShortsチェック済み印を付けて保存する。
+    const migrated = migrateShortsCheckedIds(
+      [...checkedChannelIds], presets, result.sources, channelIds,
+      registeredChannels, [...queue, ...processed, ...lastBatch]);
+    if (!deepEqual(migrated, [...checkedChannelIds])) {
+      checkedChannelIds = new Set(migrated);
+      savePartial({ checkedChannelIds: migrated })
+        .catch(error => console.error(error));
+    }
+  }
   if (loaded && prunePermissionOriginMaps(result.sources)) {
     savePartial({ pendingFeedOrigins, permissionDialogShownOrigins })
       .catch(error => console.error(error));
   }
+  if (loaded && purgeExcludedChannelIds(result.sources)) {
+    savePartial({ channelIds }).catch(error => console.error(error));
+  }
   renderBookmarkStatus();
+  if (loaded) refreshPermissionStatus().catch(() => {});
   return result.summary;
 }
 
@@ -3756,6 +4541,9 @@ function channelIdFromUrl(url) {
 }
 
 async function resolveChannelId(source) {
+  if (isExcludedYoutubeSource(source)) {
+    throw new Error("チャンネル形式でないYouTubeブックマークのため対象外です");
+  }
   const direct = channelIdFromUrl(source.url);
   if (direct) return direct;
   if (channelIds[source.url]) return channelIds[source.url];
@@ -3945,7 +4733,7 @@ function extractWebThumbnail(entry, source, feedUrl = "", articleUrl = "") {
   return "";
 }
 
-function parseWebFeed(xmlText, source, feedUrl = "") {
+function parseWebFeed(xmlText, source, feedUrl = "", options = {}) {
   const doc = new DOMParser().parseFromString(xmlText, "text/xml");
   if (doc.querySelector("parsererror")) throw new Error("フィードの解析に失敗しました");
   const rootName = doc.documentElement?.localName;
@@ -3984,7 +4772,7 @@ function parseWebFeed(xmlText, source, feedUrl = "") {
       .map(c => (c.textContent || c.getAttribute("term") || "").trim())
       .filter(Boolean);
     return {
-      video_id: `web:${guid}`,
+      video_id: webItemId(source.url, guid),
       title: childText(["title"]),
       published: Number.isNaN(date) ? "" : new Date(date).toISOString(),
       channel_title: feedTitle || source.title,
@@ -3996,13 +4784,32 @@ function parseWebFeed(xmlText, source, feedUrl = "") {
 
   // カテゴリページのブックマークでサイト全体のフィードしか無い場合は、
   // フィード内のカテゴリ表記がURLのカテゴリ名と一致する記事だけに絞る。
-  // 一致する記事が無ければ、カテゴリ専用フィードとみなして全件使う。
+  // 一致する記事が無ければ全件混入を避けるため取得失敗にする。ただし
+  // 次の場合はカテゴリ専用フィードとみなして全件使う。
+  // - フィードURL自体にカテゴリ名が含まれる（専用フィードの形）
+  // - 利用者がフィードURLを手動指定した（options.manual）
+  // - どの記事にもカテゴリ表記が無い（絞り込みの要否を判定できない）
   const slugMatch = new URL(source.url).pathname.match(/\/category\/([^/]+)/i);
-  if (slugMatch) {
-    const slug = decodeURIComponent(slugMatch[1]).toLowerCase();
+  if (slugMatch && items.length) {
+    let slug = slugMatch[1];
+    try { slug = decodeURIComponent(slug); } catch { /* 壊れた%表記はそのまま使う */ }
+    slug = slug.toLowerCase();
     const filtered = items.filter(item =>
       item.feedCategories.some(c => c.toLowerCase() === slug));
     if (filtered.length) return filtered;
+    const feedPath = (() => {
+      try { return decodeURIComponent(new URL(feedUrl || source.url).pathname); }
+      catch { return feedUrl || ""; }
+    })().toLowerCase();
+    const dedicatedFeed = feedPath.split("/").includes(slug);
+    const hasCategories = items.some(item => item.feedCategories.length);
+    if (!options.manual && !dedicatedFeed && hasCategories) {
+      const error = new Error(
+        `カテゴリ「${slug}」に一致する記事がフィードにありません（カテゴリ専用フィードを指定してください）`);
+      // 探索で他の候補が失敗しても、この具体的な案内文を優先して伝える
+      error.isCategoryMismatch = true;
+      throw error;
+    }
   }
   return items;
 }
@@ -4024,19 +4831,27 @@ async function unpermittedFeedOrigin(url, source) {
 const manualFeedFetchCache = new Map();
 async function fetchManualFeedText(manualFeedUrl) {
   if (!manualFeedFetchCache.has(manualFeedUrl)) {
-    manualFeedFetchCache.set(manualFeedUrl, (async () => {
+    const promise = (async () => {
       const response = await fetchAbortable(
         manualFeedUrl, { credentials: "omit" }, { timeoutMs: 30000 });
       if (!response.ok) {
         throw new Error(`手動指定フィードの取得に失敗しました（HTTP ${response.status}）`);
       }
       return readResponseTextLimited(response);
-    })());
+    })();
+    manualFeedFetchCache.set(manualFeedUrl, promise);
+    // 中断・失敗したPromiseを残すと、同じURLを使う別サイトまで
+    // 巻き添えで失敗するため、rejectしたらキャッシュから外して再取得可能にする
+    promise.catch(() => {
+      if (manualFeedFetchCache.get(manualFeedUrl) === promise) {
+        manualFeedFetchCache.delete(manualFeedUrl);
+      }
+    });
   }
   return manualFeedFetchCache.get(manualFeedUrl);
 }
 
-async function fetchWebFeed(source) {
+async function fetchWebFeed(source, warnings = []) {
   const candidates = [];
   const triedUrls = new Set();
   const addCandidate = (url, kind = "guessed") => {
@@ -4061,8 +4876,11 @@ async function fetchWebFeed(source) {
   const manualFeedUrl = manualFeedUrls[source.url];
   if (manualFeedUrl) {
     try {
-      const items = parseWebFeed(await fetchManualFeedText(manualFeedUrl), source, manualFeedUrl);
-      if (!items.length) throw new Error("手動指定フィードが空でした");
+      const items = parseWebFeed(await fetchManualFeedText(manualFeedUrl), source, manualFeedUrl, { manual: true });
+      if (!items.length) {
+        warnings.push({ kind: "empty-feed",
+          text: `${source.title}: フィードが空でした（新着なしとして扱います）` });
+      }
       return succeed(items);
     } catch (error) {
       if (isAbortError(error)) throw error;
@@ -4082,18 +4900,27 @@ async function fetchWebFeed(source) {
       throw new Error(`手動指定フィードの取得に失敗しました（${error.message}）`);
     }
   }
-  if (feedUrls[source.url]) {
+  const cachedFeedUrl = feedUrls[source.url] || "";
+  let cachedFeedFailed = false;
+  let categoryMismatchError = null;
+  if (cachedFeedUrl) {
     try {
-      const cached = feedUrls[source.url];
-      triedUrls.add(cached);
-      const response = await fetchAbortable(cached, { credentials: "omit" }, { timeoutMs: 30000 });
+      triedUrls.add(cachedFeedUrl);
+      const response = await fetchAbortable(cachedFeedUrl, { credentials: "omit" }, { timeoutMs: 30000 });
       if (response.ok) {
-        const items = parseWebFeed(await readResponseTextLimited(response), source, cached);
-        if (items.length) return succeed(items);
+        const items = parseWebFeed(await readResponseTextLimited(response), source, cachedFeedUrl);
+        if (!items.length) {
+          warnings.push({ kind: "empty-feed",
+            text: `${source.title}: フィードが空でした（新着なしとして扱います）` });
+        }
+        return succeed(items);
       }
+      cachedFeedFailed = true;
     } catch (error) {
       if (isAbortError(error)) throw error;
-      await rememberPermissionOrigin(feedUrls[source.url], error);
+      cachedFeedFailed = true;
+      if (error.isCategoryMismatch) categoryMismatchError = error;
+      await rememberPermissionOrigin(cachedFeedUrl, error);
     }
   }
   const explorationDeadline = Date.now() + 45000;
@@ -4147,6 +4974,7 @@ async function fetchWebFeed(source) {
   addCandidate(`${parsed.origin}/rss/index`);
 
   let lastError = null;
+  let emptyFeedFound = false;
   for (const candidate of candidates) {
     if (stopRequested) {
       const error = new Error("作業を停止しました");
@@ -4165,16 +4993,33 @@ async function fetchWebFeed(source) {
       const items = parseWebFeed(
         await readResponseTextLimited(response), source, candidate.url);
       if (!items.length) {
-        lastError = new Error("フィードが空でした");
+        // 空フィードは取得失敗ではない。他候補に記事があればそちらを
+        // 優先し、無ければ空の成功として扱う（チェック済みにする）。
+        emptyFeedFound = true;
+        if (!feedUrls[source.url]) feedUrls[source.url] = candidate.url;
         continue;
       }
       feedUrls[source.url] = candidate.url;
+      if (cachedFeedFailed && candidate.url !== cachedFeedUrl) {
+        warnings.push({
+          kind: "feed-switch",
+          text: `${source.title}のフィードが読めなかったため、別のフィードを使いました`
+        });
+      }
       return succeed(items);
     } catch (error) {
       if (isAbortError(error)) throw error;
+      if (error.isCategoryMismatch) categoryMismatchError = error;
       await rememberPermissionOrigin(candidate.url, error);
       lastError = error;
     }
+  }
+  // カテゴリ不一致の案内文は、汎用エラーや空フィード成功で上書きしない
+  if (categoryMismatchError) throw categoryMismatchError;
+  if (emptyFeedFound) {
+    warnings.push({ kind: "empty-feed",
+      text: `${source.title}: フィードが空でした（新着なしとして扱います）` });
+    return succeed([]);
   }
   if (permissionOrigins.size) {
     pendingFeedOrigins[source.url] = [...permissionOrigins];
@@ -4186,6 +5031,17 @@ async function fetchWebFeed(source) {
     throw new Error("フィードの取得に失敗しました（リダイレクト先など、別のサイトへのアクセス許可が必要な可能性があります。「対象サイトへのアクセスを許可」を押すか、「フィードURLを指定」でフィードURLを直接指定してください）");
   }
   throw new Error(`RSSフィードが見つかりませんでした${lastError ? `（${lastError.message}）` : ""}。「フィードURLを指定」から候補を探せます`);
+}
+// 日付の足切り判定。初めての対象は過去30日分（cutoff）、チェック済み対象は
+// 90日より古いものを捨てる（staleCutoff）。日付不明はNaN比較で素通りさせず、
+// 初めての対象ではフィード順で先頭15件までをカード化し、
+// チェック済み対象では従来どおり出す。未来日付は従来どおり出す。
+function isWithinDateCutoff(published, isNewSource, datelessRank, cutoff, staleCutoff) {
+  const publishedTime = Date.parse(published);
+  if (!Number.isFinite(publishedTime)) {
+    return !isNewSource || datelessRank <= 15;
+  }
+  return publishedTime >= (isNewSource ? cutoff : staleCutoff);
 }
 // pending: queue追加と保存が成功するまで既知化を確定しないための受け皿
 async function checkWebSources(webSources, newVideos, errors, warnings, cutoff, pending) {
@@ -4226,12 +5082,14 @@ async function checkWebSources(webSources, newVideos, errors, warnings, cutoff, 
   const fetched = await mapLimit(permitted, 3, async source => {
     if (stopRequested) return null;
     try {
-      const items = await fetchWebFeed(source);
+      const items = await fetchWebFeed(source, warnings);
       const latest = Math.max(...items.map(item => Date.parse(item.published) || 0));
       if (latest > 0 && latest < Date.now() - 90 * 24 * 60 * 60 * 1000) {
         const date = new Date(latest);
-        warnings.push(
-          `${source.title}: 最新記事が90日以上前のフィードです（最新記事は${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日）`);
+        warnings.push({
+          kind: "stale-feed",
+          text: `${source.title}: 最新記事が90日以上前のフィードです（最新記事は${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日）`
+        });
       }
       return { source, items };
     } catch (error) {
@@ -4250,17 +5108,30 @@ async function checkWebSources(webSources, newVideos, errors, warnings, cutoff, 
   const occurrences = new Map();
   for (const result of fetched.filter(Boolean)) {
     const isNewSource = !checkedWebSources.has(result.source.url);
+    // 日付不明の記事はフィードの並び順で数える（初めてのサイトでは
+    // 先頭15件までをカード化し、残りは既知化して捨てるため）
+    let datelessRank = 0;
     for (const item of result.items) {
+      if (!Number.isFinite(Date.parse(item.published))) datelessRank++;
       if (!occurrences.has(item.video_id)) occurrences.set(item.video_id, []);
-      occurrences.get(item.video_id).push({ ...result, item, isNewSource });
+      occurrences.get(item.video_id).push({ ...result, item, isNewSource, datelessRank });
     }
     pending.checkedWeb.add(result.source.url);
   }
   for (const [videoId, list] of occurrences) {
     const first = list[0];
-    const alreadySeen = seenVideoIds.has(videoId) || pending.seen.has(videoId);
-    const eligible = alreadySeen || list.some(({ item, isNewSource }) =>
-      !isNewSource || Date.parse(item.published) >= cutoff);
+    // 旧形式ID（web:<guid>）の既知記録も照合し、移行前から捨てていた
+    // 記事が復活しないようにする（新形式IDは下で既知へ追加される）
+    const legacyId = legacyWebItemId(videoId);
+    const alreadySeen = seenVideoIds.has(videoId) || pending.seen.has(videoId) ||
+      Boolean(legacyId && (seenVideoIds.has(legacyId) || pending.seen.has(legacyId)));
+    // 初めてのサイトは過去30日分だけ、チェック済みサイトは90日より
+    // 古い未既知記事を既知化して捨てる（動画側と同じ足切り）。
+    // 日付不明はNaN比較で素通りさせず、初めてのサイトではフィード順で
+    // 先頭15件までをカード化し、チェック済みサイトでは従来どおり出す。
+    const staleCutoff = Date.now() - 90 * 24 * 60 * 60 * 1000;
+    const eligible = alreadySeen || list.some(({ item, isNewSource, datelessRank }) =>
+      isWithinDateCutoff(item.published, isNewSource, datelessRank, cutoff, staleCutoff));
     pending.seen.add(videoId);
     const affiliation = {
       folderIds: [], categories: [], titles: [], sourceUrls: []
@@ -4357,9 +5228,9 @@ async function fetchVideoLengthSeconds(videoId) {
 }
 
 function formatCheckErrorCount(errors) {
-  const unique = [...new Set(errors)];
-  if (!unique.length) return "";
-  return `／取得に失敗した対象が${unique.length}件あります（次回チェックで再取得します）`;
+  // 同名・同文面の失敗も対象ごとに数える（文字列の重複除去で数えない）
+  if (!errors.length) return "";
+  return `／取得に失敗した対象が${errors.length}件あります（次回チェックで再取得します）`;
 }
 
 function formatCheckErrorDetail(errors) {
@@ -4369,21 +5240,53 @@ function formatCheckErrorDetail(errors) {
   const rest = unique.length > 3 ? `、ほか${unique.length - 3}件` : "";
   return `取得失敗の詳細: ${shown}${rest}`;
 }
-
-function formatCheckWarningDetail(warnings) {
-  const unique = [...new Set(warnings)];
-  if (!unique.length) return "";
-  const shown = unique.slice(0, 3).join("、");
-  const rest = unique.length > 3 ? `、ほか${unique.length - 3}件` : "";
-  return `最新記事が90日以上前のフィード: ${shown}${rest}`;
+// 許可不足は3件制限の詳細とは別枠で全件出す
+function formatPermissionDetail(issues) {
+  const titles = dedupePermissionIssues(issues).map(issue => issue.title);
+  if (!titles.length) return "";
+  return `アクセス未許可のサイト: ${titles.join(", ")}（「対象サイトへのアクセスを許可」を押してください）`;
 }
 
-function renderCheckErrors(errors, warnings = []) {
+function formatCheckWarningDetail(warnings) {
+  const normalized = warnings.map(warning =>
+    typeof warning === "string"
+      ? { kind: "stale-feed", text: warning }
+      : warning);
+  const lines = [];
+  for (const kind of ["feed-switch", "empty-feed", "youtube-other", "stale-feed"]) {
+    const unique = [...new Set(normalized
+      .filter(warning => warning?.kind === kind)
+      .map(warning => warning.text)
+      .filter(Boolean))];
+    if (!unique.length) continue;
+    if (kind === "feed-switch" || kind === "empty-feed" || kind === "youtube-other") {
+      lines.push(...unique.slice(0, 3));
+      if (unique.length > 3) {
+        lines.push(kind === "feed-switch"
+          ? `別のフィードを使ったサイトがほか${unique.length - 3}件あります`
+          : kind === "empty-feed"
+            ? `フィードが空だったサイトがほか${unique.length - 3}件あります`
+            : `対象外のYouTubeブックマークがほか${unique.length - 3}件あります`);
+      }
+      continue;
+    }
+    const shown = unique.slice(0, 3).join("、");
+    const rest = unique.length > 3 ? `、ほか${unique.length - 3}件` : "";
+    lines.push(`最新記事が90日以上前のフィード: ${shown}${rest}`);
+  }
+  return lines.join("\n");
+}
+
+function renderCheckErrors(errors, warnings = [], permissionIssues = []) {
   const el = $("checkErrors");
   if (!el) return;
-  const detail = [formatCheckErrorDetail(errors), formatCheckWarningDetail(warnings)]
+  const genericErrors = permissionIssues.length
+    ? errors.filter(error => !/未許可|アクセスを許可/.test(error))
+    : errors;
+  const detail = [formatPermissionDetail(permissionIssues),
+    formatCheckErrorDetail(genericErrors), formatCheckWarningDetail(warnings)]
     .filter(Boolean).join("\n");
-  el.textContent = detail;
+  el.textContent = t(detail, { fragments: false });
   el.hidden = !detail;
 }
 
@@ -4417,8 +5320,11 @@ async function checkUpdates() {
       return;
     }
     const active = activePresets();
+    const checkedAllPresets = selectedPresetId === "__all__";
+    const excludedYoutube = excludedYoutubeSources(active);
     const sources = bookmarkSources
-      .filter(src => src.type !== "non_youtube" && src.type !== "invalid")
+      .filter(src => src.type !== "non_youtube" && src.type !== "invalid" &&
+        !isExcludedYoutubeSource(src))
       .map(src => ({ ...src, allowedTypes: allowedTypesForSource(src, active) }))
       .filter(src => src.allowedTypes.video || src.allowedTypes.shorts);
     if (active.some(preset => preset.includeRegistered)) {
@@ -4447,6 +5353,10 @@ async function checkUpdates() {
     if (!sources.length && !webSources.length) {
       renderCheckStatus("選択中プリセットの範囲に対象がありません");
       render("選択中プリセットの範囲に対象がありません");
+      renderCheckErrors([], excludedYoutube.map(source => ({
+        kind: "youtube-other",
+        text: `${source.title}: チャンネル形式でないYouTubeブックマークのため対象外です（チャンネルページをブックマークしてください）`
+      })));
       return;
     }
     for (const v of [...queue, ...processed]) if (v.video_id) pending.seen.add(v.video_id);
@@ -4454,6 +5364,10 @@ async function checkUpdates() {
     renderCheckStatus(`チャンネルIDを確認中…（${sources.length}件）`);
     const errors = [];
     const warnings = [];
+    for (const source of excludedYoutube) {
+      warnings.push({ kind: "youtube-other",
+        text: `${source.title}: チャンネル形式でないYouTubeブックマークのため対象外です（チャンネルページをブックマークしてください）` });
+    }
     const resolved = await mapLimit(sources, 6, async source => {
       if (stopRequested) return null;
       try {
@@ -4472,6 +5386,9 @@ async function checkUpdates() {
     }
 
     const cutoff = Date.now() - 30 * 24 * 60 * 60 * 1000;
+    // チェック済みチャンネルでも、公開から90日より古い未既知動画は
+    // 非公開からの復帰やRSSの揺れで現れた過去動画として既知化して捨てる
+    const staleCutoff = Date.now() - 90 * 24 * 60 * 60 * 1000;
     const newVideos = [];
     let done = 0;
     await mapLimit([...byChannel.entries()], 6, async ([channelId, channelSources]) => {
@@ -4509,15 +5426,25 @@ async function checkUpdates() {
           !pending.checkedChannels.has(channelId);
         const isNewShorts = !checkedChannelIds.has(`${channelId}#shorts`) &&
           !pending.checkedChannels.has(`${channelId}#shorts`);
+        // 日付不明の動画はフィードの並び順で数える（初めてのチャンネルでは
+        // 先頭15件までをカード化し、残りは既知化して捨てるため）
+        const datelessRanks = { video: 0, shorts: 0 };
         for (const video of videos) {
           // プリセットの種別外は既知化しない（種別を広げた次のチェックで拾えるように）
           if (isShort(video) ? !allowedTypes.shorts : !allowedTypes.video) continue;
+          const publishedTime = Date.parse(video.published);
+          const datelessRank = Number.isFinite(publishedTime)
+            ? 0 : ++datelessRanks[isShort(video) ? "shorts" : "video"];
           const alreadySeen = seenVideoIds.has(video.video_id) || pending.seen.has(video.video_id);
           pending.seen.add(video.video_id);
           if (alreadySeen) continue;
-          // 初めてチェックするチャンネルは過去30日分だけを未確認にする
-          if ((isShort(video) ? isNewShorts : isNewVideo) &&
-              Date.parse(video.published) < cutoff) continue;
+          // 初めてチェックするチャンネルは過去30日分だけを未確認にする。
+          // チェック済みチャンネルは90日より古いものを捨てる（既知化は済んでいる）。
+          // 日付不明はNaN比較で素通りさせず、初めてのチャンネルでは
+          // フィード順で先頭15件まで、チェック済みでは従来どおり出す。
+          const isNewChannel = isShort(video) ? isNewShorts : isNewVideo;
+          if (!isWithinDateCutoff(video.published, isNewChannel, datelessRank,
+              cutoff, staleCutoff)) continue;
           newVideos.push({
             ...video,
             channel_id: channelId,
@@ -4540,8 +5467,22 @@ async function checkUpdates() {
     });
 
     if (!stopRequested) await checkWebSources(webSources, newVideos, errors, warnings, cutoff, pending);
-    // 新規追加分（YouTubeのみ）の動画の長さを取得する。失敗しても空欄のまま進める
+    // 新規追加分（YouTubeのみ）の動画の長さを取得する。失敗しても空欄のまま進める。
+    // 前回までに長さが取れなかった未確認分も、1回のチェックで30件まで補完する
+    // （停止・飛ばすで中断した分が長さなしで確定しないようにする）。
+    const lengthUpdates = new Map();
     if (!stopRequested) {
+      const ytExisting = queue
+        .filter(v => isYouTubeVideo(v) && !v.lengthSeconds)
+        .slice(0, 30);
+      if (ytExisting.length) {
+        await installInnertubePlayerRule();
+        await mapLimit(ytExisting, 6, async v => {
+          if (stopRequested) return;
+          const sec = await fetchVideoLengthSeconds(v.video_id).catch(() => 0);
+          if (sec > 0) lengthUpdates.set(keyOf(v), sec);
+        });
+      }
       const ytNew = newVideos.filter(v => isYouTubeVideo(v) && !v.lengthSeconds);
       if (ytNew.length) {
         await installInnertubePlayerRule();
@@ -4559,16 +5500,26 @@ async function checkUpdates() {
     // 既存queueとの重複は除いて追加する
     const knownKeys = new Set([...queue, ...processed].map(keyOf));
     const additions = newVideos.filter(v => !knownKeys.has(keyOf(v)));
-    const queueWithThumbnails = pending.thumbnailUpdates.size
-      ? queue.map(item => pending.thumbnailUpdates.has(keyOf(item))
-          ? { ...item, thumbnail: pending.thumbnailUpdates.get(keyOf(item)) }
-          : item)
+    const queueWithThumbnails = (pending.thumbnailUpdates.size || lengthUpdates.size)
+      ? queue.map(item => {
+          let next = item;
+          if (pending.thumbnailUpdates.has(keyOf(item))) {
+            next = { ...next, thumbnail: pending.thumbnailUpdates.get(keyOf(item)) };
+          }
+          if (lengthUpdates.has(keyOf(item))) {
+            next = { ...next, lengthSeconds: lengthUpdates.get(keyOf(item)) };
+          }
+          return next;
+        })
       : queue;
-    // 「次の新着チェックまで」は、一部取得失敗でも最後まで完了したら解除する。
-    // 途中停止時は解除せず、保存失敗時は下の巻き戻しで解除も戻る。
+    // 「次の新着チェックまで」は、一部取得失敗でも最後まで完了したら、
+    // チェックしたプリセット所属分だけ解除する。途中停止時は解除せず、
+    // 保存失敗時は下の巻き戻しで解除も戻る。
     const queueForSave = stopRequested
       ? queueWithThumbnails
-      : releaseNextCheckHolds(queueWithThumbnails);
+      : releaseNextCheckHolds(queueWithThumbnails, active, {
+          releaseAll: checkedAllPresets
+        });
     const applyAffiliation = item => {
       const affiliation = pending.affiliationUpdates.get(keyOf(item));
       if (!affiliation) return item;
@@ -4594,17 +5545,21 @@ async function checkUpdates() {
       ? []
       : newPermissionIssues(pending.permissionIssues, permissionDialogShownOrigins);
     applied = true;
-    lastAddedMessage = normalizeLastAddedMessage(
-      `新着チェック済み: ${additions.length}件を追加しました`);
+    // 保存直前の停止状態で文言を確定する。保存中に停止を押しても、
+    // 完了したチェックが停止表示にならないようにする。
+    const stoppedBeforeSave = stopRequested;
+    lastAddedMessage = normalizeLastAddedMessage(stoppedBeforeSave
+      ? `作業を停止しました: ${additions.length}件を追加しました`
+      : `新着チェック済み: ${additions.length}件を追加しました`);
     await save();
     permissionIssuesToShow = dialogIssues;
     const summaryText =
-      (stopRequested ? `作業を停止しました: ${additions.length}件追加` : `新着チェック済み: ${additions.length}件追加`) +
+      (stoppedBeforeSave ? `作業を停止しました: ${additions.length}件追加` : `新着チェック済み: ${additions.length}件追加`) +
       formatCheckErrorCount(errors);
     statusMessage = summaryText;
     render();
     renderCheckStatus(summaryText);
-    renderCheckErrors(errors, warnings);
+    renderCheckErrors(errors, warnings, pending.permissionIssues);
   } catch (error) {
     console.error(error);
     permissionIssuesToShow = [];
@@ -4650,23 +5605,103 @@ async function checkUpdates() {
   }
 }
 
+function presetFolderTargetKeys(preset) {
+  const keys = new Set();
+  for (const source of bookmarkSources) {
+    if (!sourceMatchesPreset(source, preset)) continue;
+    if (source.type === "non_youtube") {
+      if (preset.types.web) keys.add(`web:${source.url}`);
+    } else if (source.type !== "invalid" && !isExcludedYoutubeSource(source) &&
+        (preset.types.video || preset.types.shorts)) {
+      keys.add(`youtube:${channelIdFromUrl(source.url) || channelIds[source.url] || source.url}`);
+    }
+  }
+  return keys;
+}
+function presetCsvTargetKeys(preset) {
+  const keys = new Set();
+  if (preset.includeRegistered && (preset.types.video || preset.types.shorts)) {
+    for (const channel of registeredChannels) keys.add(`youtube:${channel.channelId}`);
+  }
+  return keys;
+}
+function presetTargetKeys(preset) {
+  const keys = presetFolderTargetKeys(preset);
+  for (const key of presetCsvTargetKeys(preset)) keys.add(key);
+  return keys;
+}
+function currentTargetKeys() {
+  if (selectedPresetId === "__all__") {
+    const keys = new Set();
+    for (const preset of presets) for (const key of presetTargetKeys(preset)) keys.add(key);
+    return keys;
+  }
+  const preset = selectedPreset();
+  return preset ? presetTargetKeys(preset) : new Set();
+}
+// 対象数はキャッシュしない。キー生成の方が実計算より重く、
+// 所属・解決済みIDの変化を取りこぼす余地もなくなる。
+function currentTargetCount() {
+  return currentTargetKeys().size;
+}
+// 対象フォルダパネル右上の内訳。合計は対象数警告と同じキー集合で数え、
+// フォルダ分を先に数えてCSV分は重ならない追加分として出すことで、
+// 内訳の合計が警告の件数と必ず一致する（未解決分の概算も警告と同じ）。
+function currentTargetBreakdown() {
+  const folderKeys = new Set();
+  const csvKeys = new Set();
+  for (const preset of activePresets()) {
+    for (const key of presetFolderTargetKeys(preset)) folderKeys.add(key);
+    for (const key of presetCsvTargetKeys(preset)) csvKeys.add(key);
+  }
+  const total = new Set([...folderKeys, ...csvKeys]).size;
+  return { total, folder: folderKeys.size, csv: total - folderKeys.size };
+}
+function targetBreakdownText({ total, folder, csv }) {
+  if (folder && csv) return `対象 ${total}件（フォルダ${folder}件・CSV ${csv}件）`;
+  if (folder) return `対象 ${total}件（フォルダ${folder}件）`;
+  if (csv) return `対象 ${total}件（CSV ${csv}件）`;
+  return `対象 ${total}件`;
+}
+function renderTargetBreakdown() {
+  const el = $("registeredChannelsCount");
+  if (el) el.textContent = t(targetBreakdownText(currentTargetBreakdown()),
+    { fragments: false });
+}
+function renderTargetCountWarning() {
+  const el = $("targetCountWarning");
+  if (!el) return;
+  if (!bookmarkSync) { el.hidden = true; el.textContent = ""; return; }
+  const count = currentTargetCount();
+  el.hidden = count <= 300;
+  if (el.hidden) { el.textContent = ""; return; }
+  el.textContent = t(count > 500
+    ? `チェック対象が${count}件あります（未解決分を含む概算です）。短時間に多くのアクセスが発生するため、YouTubeやWebサイトから一時的にブロックされる可能性が高くなります。`
+    : `チェック対象が${count}件あります（未解決分を含む概算です）。短時間に多くのアクセスが発生するため、YouTubeやWebサイトから一時的にブロックされる可能性があります。`,
+    { fragments: false });
+  el.style.color = count > 500 ? "var(--danger)" : "var(--warning)";
+}
 function updateTargetFolderSummary() {
+  renderTargetCountWarning();
+  renderTargetBreakdown();
   const el = $("targetFolderSummary");
   if (!el) return;
-  if (!presets.length) { el.textContent = "プリセットがありません"; return; }
+  if (!presets.length) { el.textContent = t("プリセットがありません"); return; }
   if (selectedPresetId === "__all__") {
-    el.textContent = "全プリセットの対象を表示中";
+    el.textContent = t("全プリセットの対象を表示中");
     return;
   }
   const preset = selectedPreset();
-  if (!preset) { el.textContent = "プリセットがありません"; return; }
-  if (!bookmarkSync) { el.textContent = "読み込み中…"; return; }
+  if (!preset) { el.textContent = t("プリセットがありません"); return; }
+  if (!bookmarkSync) { el.textContent = t("読み込み中…"); return; }
   const summary = activeBookmarkSummary();
-  el.textContent = summary?.folderFound && summary.folderName
+  el.textContent = t(summary?.folderFound && summary.folderName
     ? `対象: ${summary.folderName}`
-    : preset.folderIds.length
-      ? `対象フォルダ ${preset.folderIds.length}件`
-      : "対象フォルダが選択されていません";
+    : existingFolderCount(preset)
+      ? `対象フォルダ ${existingFolderCount(preset)}件`
+      : selectedFoldersAllDeleted([preset])
+        ? "選択中の対象フォルダが見つかりません"
+        : "対象フォルダが選択されていません", { fragments: false });
 }
 
 // ---------- 対象フォルダ選択ダイアログ ----------
@@ -4753,7 +5788,7 @@ async function openFolderDialog(presetId = selectedPresetId) {
     const { roots, checkedIds, knownFolderIds } =
       await BookmarkSync.getFolderSelection(preset.id);
     folderDialogPresetId = preset.id;
-    $("folderDialogPresetName").textContent = `プリセット「${displayPresetName(preset)}」の対象フォルダ`;
+    $("folderDialogPresetName").textContent = t(`プリセット「${displayPresetName(preset)}」の対象フォルダ`, { fragments: false });
     folderDialogRoots = roots;
     indexFolderTree(roots);
     folderDialogKnownIds = Array.isArray(knownFolderIds)
@@ -4860,7 +5895,7 @@ $("folderDialogOk").addEventListener("click", async () => {
     }
   } catch (error) {
     console.error(error);
-    $("folderDialogError").textContent = `対象フォルダを決定できませんでした: ${error.message}`;
+    $("folderDialogError").textContent = t(`対象フォルダを決定できませんでした: ${error.message}`, { fragments: false });
     renderBookmarkStatus(`対象フォルダを決定できませんでした: ${error.message}`);
     return; // ダイアログは閉じず、選び直せるようにする
   } finally {
@@ -5120,13 +6155,13 @@ function renderFeedCandidates(row, source, result) {
     `#feedUrlList .feed-url-input[data-source-url="${CSS.escape(source.url)}"]`);
   const candidates = [...result.verified, ...result.unverified].slice(0, 12);
   if (!candidates.length) {
-    status.textContent = "フィードとして読める候補は見つかりませんでした";
+    status.textContent = t("フィードとして読める候補は見つかりませんでした");
     list.innerHTML = '<div class="feed-candidate-note">目的の候補がない場合は「サイト名 RSS」などで検索し、公式フィードURLを入力してください。</div>';
     return;
   }
-  status.textContent = candidates.some(candidate => !candidate.verified)
+  status.textContent = t(candidates.some(candidate => !candidate.verified)
     ? "候補を選ぶと入力欄へ入ります（保存で反映）。未確認の候補は、アクセス許可がないため中身を確認できていません"
-    : "候補を選ぶと入力欄へ入ります（保存で反映）";
+    : "候補を選ぶと入力欄へ入ります（保存で反映）", { fragments: false });
   list.innerHTML = candidates.map(candidate => {
     const date = candidate.latest
       ? (window.I18N ? I18N.formatCardDate(candidate.latest)
@@ -5142,7 +6177,7 @@ function renderFeedCandidates(row, source, result) {
         ? escapeHtml(candidate.title ||
             (isEnglishUi() ? "Untitled feed" : "フィード名なし"))
         : `<span class="feed-candidate-unverified">${isEnglishUi() ? "Unverified candidate" : "未確認の候補"}</span>`}</span>
-      <span class="feed-candidate-meta">${escapeHtml(meta.join("／"))}</span>
+      <span class="feed-candidate-meta">${escapeHtml(t(meta.join("／"), { fragments: false }))}</span>
     </button>`;
   }).join("") +
     '<div class="feed-candidate-note">目的の候補がない場合は「サイト名 RSS」などで検索し、公式フィードURLを入力してください。</div>';
@@ -5164,8 +6199,8 @@ async function saveFeedUrlDialog() {
     }
   }
   if (invalid.length) {
-    $("feedUrlDialogError").textContent = invalid
-      .map(item => `${item.title}: ${item.error}`).join("\n");
+    $("feedUrlDialogError").textContent = t(invalid
+      .map(item => `${item.title}: ${item.error}`).join("\n"), { fragments: false });
     invalid[0].input.focus();
     return;
   }
@@ -5182,7 +6217,7 @@ async function saveFeedUrlDialog() {
     if (hasConflict) {
       feedDialogBaseManual = { ...storedManual };
       $("feedUrlDialogError").textContent =
-        "別のタブでフィードURLが変更されました。入力内容を確認して、もう一度「保存」を押すとこの入力で上書きします";
+        t("別のタブでフィードURLが変更されました。入力内容を確認して、もう一度「保存」を押すとこの入力で上書きします");
       return;
     }
 
@@ -5266,7 +6301,7 @@ async function saveFeedUrlDialog() {
       if (permissionDialogShownOrigins === nextShown) {
         permissionDialogShownOrigins = shownBefore;
       }
-      $("feedUrlDialogError").textContent = `フィードURLを保存できませんでした: ${error.message}`;
+      $("feedUrlDialogError").textContent = t(`フィードURLを保存できませんでした: ${error.message}`, { fragments: false });
       return;
     }
     feedDialogBaseManual = { ...manualFeedUrls };
@@ -5289,7 +6324,7 @@ $("feedUrlDialog").addEventListener("cancel", event => {
 });
 $("feedUrlSave").addEventListener("click", () => {
   saveFeedUrlDialog().catch(error => {
-    $("feedUrlDialogError").textContent = `フィードURLを保存できませんでした: ${error.message}`;
+    $("feedUrlDialogError").textContent = t(`フィードURLを保存できませんでした: ${error.message}`, { fragments: false });
   });
 });
 $("feedUrlList").addEventListener("click", async event => {
@@ -5308,7 +6343,7 @@ $("feedUrlList").addEventListener("click", async event => {
       }
       const status = row?.querySelector("[data-candidate-status]");
       if (status) {
-        status.textContent = "入力欄へ入れました。「保存」を押すと反映されます。";
+        status.textContent = t("入力欄へ入れました。「保存」を押すと反映されます。");
       }
       const list = row?.querySelector("[data-candidate-list]");
       if (list) list.innerHTML = "";
@@ -5331,7 +6366,7 @@ $("feedUrlList").addEventListener("click", async event => {
   for (const button of document.querySelectorAll("#feedUrlList [data-feed-candidates]")) {
     button.disabled = true;
   }
-  searchButton.textContent = "候補を探しています…";
+  searchButton.textContent = t("候補を探しています…");
   row.querySelector("[data-candidate-status]").textContent =
     "ページ内リンクと、よくあるフィード用パスを確認しています";
   row.querySelector("[data-candidate-list]").innerHTML = "";
@@ -5351,7 +6386,7 @@ $("feedUrlList").addEventListener("click", async event => {
       $("feedUrlSave").disabled = feedUrlSaving;
       for (const button of document.querySelectorAll("#feedUrlList [data-feed-candidates]")) {
         button.disabled = feedUrlSaving;
-        button.textContent = "候補を探す";
+        button.textContent = t("候補を探す");
       }
     }
   }
@@ -5426,7 +6461,7 @@ $("permissionAllow").addEventListener("click", () => {
     permissionRequestRunning = false;
     $("permissionAllow").disabled = false;
     $("permissionLater").disabled = false;
-    $("permissionDialogError").textContent = `アクセス許可を要求できませんでした: ${error.message}`;
+    $("permissionDialogError").textContent = t(`アクセス許可を要求できませんでした: ${error.message}`, { fragments: false });
     return;
   }
   Promise.resolve(request).then(async granted => {
@@ -5451,7 +6486,7 @@ $("permissionAllow").addEventListener("click", () => {
     permissionRequestRunning = false;
     $("permissionAllow").disabled = false;
     $("permissionLater").disabled = false;
-    $("permissionDialogError").textContent = `アクセス許可を要求できませんでした: ${error.message}`;
+    $("permissionDialogError").textContent = t(`アクセス許可を要求できませんでした: ${error.message}`, { fragments: false });
   });
 });
 
@@ -5528,6 +6563,7 @@ $("allowWebAccess").addEventListener("click", () => {
     renderCheckStatus(`アクセス許可を要求できませんでした: ${error.message}`);
   }).finally(() => {
     releaseBusy("sync");
+    refreshPermissionStatus().catch(() => {});
   });
 });
 
@@ -5556,17 +6592,38 @@ function sameItemExceptHeld(a, b) {
     Boolean(a.source_registered) === Boolean(b.source_registered) &&
     (a.legacy_preset_id || "") === (b.legacy_preset_id || "");
 }
+let bookmarkSourcesRenderTimer = null;
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== "local") return;
+  // 他タブ・背景の書き込みにも使用量表示を追随させる
+  refreshStorageUsage();
   if (changes.bookmarkSources) {
     bookmarkSources = asArray(changes.bookmarkSources.newValue)
       .filter(src => src && typeof src === "object" && typeof src.url === "string");
     if (loaded && !busyTask) prunePermissionOriginMaps(bookmarkSources);
+    // ブックマーク移動・削除でカードの所属表示が変わるため再描画する。
+    // 同期は連続して届くことがあるので、短くまとめてから1回だけ描く。
+    if (loaded && busyTask) {
+      pendingExternalRefresh = true;
+    } else if (loaded) {
+      clearTimeout(bookmarkSourcesRenderTimer);
+      bookmarkSourcesRenderTimer = setTimeout(() => {
+        bookmarkSourcesRenderTimer = null;
+        if (loaded && !busyTask) render();
+        else if (loaded) pendingExternalRefresh = true;
+      }, 300);
+    }
   }
   if (changes.bookmarkSync) {
     const value = changes.bookmarkSync.newValue;
     bookmarkSync = (value && typeof value === "object" && !Array.isArray(value)) ? value : null;
-    if (!busyTask) renderBookmarkStatus();
+    if (!busyTask) {
+      renderBookmarkStatus();
+      // 空フォルダの削除など、対象ソースが変わらない同期でも
+      // 空表示の文言（選択なし／削除済み）を追随させる
+      if (loaded) render();
+      refreshPermissionStatus().catch(() => {});
+    } else if (loaded) pendingExternalRefresh = true;
   }
   if (!loaded) return;
   const changedSaveKeys = Object.keys(changes).filter(key => SAVE_KEYS.includes(key));
@@ -5575,6 +6632,10 @@ chrome.storage.onChanged.addListener((changes, area) => {
     if (deepEqual(changes[key].newValue, storageBaseline[key])) return false;
     return !deepEqual(changes[key].newValue, currentValueForKey(key));
   });
+  if (externalKeys.some(key => ["presets", "selectedPresetId", "feedUrls",
+      "manualFeedUrls", "pendingFeedOrigins"].includes(key))) {
+    refreshPermissionStatus().catch(() => {});
+  }
   if (!externalKeys.length) return;
   if (busyTask) {
     // busy中はメモリを差し替えず、保存時の三者マージと終了時の再読込で取り込む
@@ -5615,6 +6676,10 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (changes.holdDuration) {
     holdDuration = normalizeHoldDuration(changes.holdDuration.newValue);
     if ($("holdDuration")) $("holdDuration").value = holdDuration;
+  }
+  if (changes.tabOpenOrder) {
+    tabOpenOrder = normalizeTabOpenOrder(changes.tabOpenOrder.newValue);
+    if ($("tabOpenOrder")) $("tabOpenOrder").value = tabOpenOrder;
   }
   if (changes.displayDensity) {
     displayDensity = normalizeDisplayDensity(changes.displayDensity.newValue);
@@ -5673,7 +6738,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
     "targetFolderId", "targetFolderName", "targetFolderIds", "knownFolderIds",
     "bookmarkSources", "bookmarkSync", "lastAddedMessage"];
   const settingKeys = ["groupTabs", "includeShorts", "uiHidden", "batchSize",
-    "batchSizeMigratedTo10", "holdDuration", "displayDensity", "presets", "selectedPresetId"];
+    "batchSizeMigratedTo10", "holdDuration", "tabOpenOrder", "displayDensity", "presets", "selectedPresetId"];
   const changedKeys = Object.keys(changes);
   const onlyLightOrSettings = changedKeys.every(key =>
     lightKeys.includes(key) || settingKeys.includes(key) || key === "updateSelection");
@@ -5753,7 +6818,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
   const recordKeys = ["queue", "processed", "lastBatch", "seenVideoIds",
     "checkedChannelIds", "checkedWebSources", "registeredChannels",
     "includeShorts", "groupTabs", "batchSize", "uiHidden", "updateSelection", "holdDuration",
-    "displayDensity", "presets", "selectedPresetId"];
+    "tabOpenOrder", "displayDensity", "presets", "selectedPresetId"];
   const changedRecordKeys = recordKeys.filter(key => changes[key]);
   if (!changedRecordKeys.length) {
     syncBaselineFromMemory(changedSaveKeys);
@@ -5768,7 +6833,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
     seenVideoIds: [...seenVideoIds],
     checkedChannelIds: [...checkedChannelIds],
     checkedWebSources: [...checkedWebSources],
-    registeredChannels, includeShorts, holdDuration, displayDensity, presets, selectedPresetId,
+    registeredChannels, includeShorts, holdDuration, tabOpenOrder, displayDensity, presets, selectedPresetId,
     feedUrls, manualFeedUrls, pendingFeedOrigins,
     permissionDialogShownOrigins,
     groupTabs: $("groupTabs").checked, batchSize, uiHidden,
@@ -5784,6 +6849,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
     next.registeredChannels.some((c, i) => c.channelId !== registeredChannels[i]?.channelId) ||
     next.includeShorts !== includeShorts || presetsChanged || next.batchSize !== batchSize ||
     next.uiHidden !== uiHidden || next.holdDuration !== holdDuration ||
+    next.tabOpenOrder !== tabOpenOrder ||
     next.displayDensity !== displayDensity;
   queue = next.queue;
   processed = next.processed;
@@ -5796,8 +6862,10 @@ chrome.storage.onChanged.addListener((changes, area) => {
   presets = next.presets;
   selectedPresetId = next.selectedPresetId;
   holdDuration = next.holdDuration;
+  tabOpenOrder = next.tabOpenOrder;
   displayDensity = next.displayDensity; // 適用は上で済んでいる
   if ($("holdDuration")) $("holdDuration").value = holdDuration;
+  if ($("tabOpenOrder")) $("tabOpenOrder").value = tabOpenOrder;
   $("groupTabs").checked = next.groupTabs;
   batchSize = next.batchSize;
   uiHidden = next.uiHidden;
@@ -6150,7 +7218,8 @@ function buildBackfillEntries() {
     if (sourceRegistered) entry.sourceRegistered = true;
   };
   for (const source of bookmarkSources) {
-    if (source.type === "non_youtube" || source.type === "invalid") continue;
+    if (source.type === "non_youtube" || source.type === "invalid" ||
+        isExcludedYoutubeSource(source)) continue;
     const allowedTypes = allowedTypesForSource(source, active);
     if (!allowedTypes.video && !allowedTypes.shorts) continue;
     const channelId = channelIdFromUrl(source.url) || channelIds[source.url] || null;
@@ -6215,7 +7284,7 @@ function renderBackfillTree() {
           : "";
         return `<label class="backfill-channel">
           <input type="checkbox" data-backfill-channel="${escapeHtml(entry.key)}" ${backfillSelected.has(entry.key) ? "checked" : ""} ${backfillBusy ? "disabled" : ""}>
-          <span><span class="backfill-channel-name">${escapeHtml(entry.title)}</span> <span class="backfill-note">${escapeHtml(note)}</span></span>
+          <span><span class="backfill-channel-name">${escapeHtml(entry.title)}</span> <span class="backfill-note">${escapeHtml(t(note, { fragments: false }))}</span></span>
         </label>`;
       }).join("");
   }).join("") || '<div class="muted">該当するチャンネルがありません</div>';
@@ -6248,7 +7317,7 @@ function invalidateBackfillPreview(message = "") {
     backfillStopRequested = true;
     abortScope("backfill");
   }
-  if (message !== null) $("backfillResult").textContent = message;
+  if (message !== null) $("backfillResult").textContent = t(message, { fragments: false });
 }
 
 async function openBackfillDialog() {
@@ -6283,14 +7352,14 @@ async function previewBackfill() {
   const generation = backfillGeneration;
   const selected = backfillEntries.filter(e => backfillSelected.has(e.key));
   if (!selected.length) {
-    $("backfillResult").textContent = "チャンネルを選んでください";
+    $("backfillResult").textContent = t("チャンネルを選んでください");
     releaseBusy("backfill");
     return;
   }
   let cutoffMs;
   try { cutoffMs = backfillCutoffMs(); }
   catch (error) {
-    $("backfillResult").textContent = error.message;
+    $("backfillResult").textContent = t(error.message, { fragments: false });
     releaseBusy("backfill");
     return;
   }
@@ -6312,11 +7381,11 @@ async function previewBackfill() {
       if (backfillStopRequested) break;
       const entry = selected[i];
       $("backfillResult").textContent =
-        `取得中… ${entry.title}（${i + 1} / ${selected.length} チャンネル）`;
+        t(`取得中… ${entry.title}（${i + 1} / ${selected.length} チャンネル）`, { fragments: false });
       try {
         const result = await fetchChannelBackfill(entry, cutoffMs, count => {
           $("backfillResult").textContent =
-            `取得中… ${entry.title}（${i + 1} / ${selected.length} チャンネル、${count}件）`;
+            t(`取得中… ${entry.title}（${i + 1} / ${selected.length} チャンネル、${count}件）`, { fragments: false });
         });
         fetchedTotal += result.fetchedCount;
         channelResults.push(result);
@@ -6408,7 +7477,7 @@ async function addBackfillPreview() {
       try {
         await installInnertubePlayerRule();
         let lengthDone = 0;
-        $("backfillResult").textContent = `動画の長さを取得中… 0 / ${ytItems.length}件`;
+        $("backfillResult").textContent = t(`動画の長さを取得中… 0 / ${ytItems.length}件`, { fragments: false });
         renderCheckStatus(`動画の長さを取得中… 0 / ${ytItems.length}件`);
         for (const v of ytItems) {
           if (backfillStopRequested) break;
@@ -6416,7 +7485,7 @@ async function addBackfillPreview() {
           if (sec > 0) v.lengthSeconds = sec;
           lengthDone++;
           $("backfillResult").textContent =
-            `動画の長さを取得中… ${lengthDone} / ${ytItems.length}件`;
+            t(`動画の長さを取得中… ${lengthDone} / ${ytItems.length}件`, { fragments: false });
           renderCheckStatus(`動画の長さを取得中… ${lengthDone} / ${ytItems.length}件`);
         }
       } finally {
@@ -6473,7 +7542,7 @@ async function addBackfillPreview() {
         checkedChannelIds = snapshot.checked;
         backfillState = snapshot.backfillState;
       }, message);
-      $("backfillResult").textContent = message;
+      $("backfillResult").textContent = t(message, { fragments: false });
       return;
     }
     backfillPreviewItems = null;
@@ -6575,6 +7644,7 @@ $("stopWork").addEventListener("click", () => {
   stopRequested = true;
   abortScope("check"); // 進行中の取得も中断する（中断は失敗として数えない）
   $("stopWork").disabled = true;
+  $("resumeWork").disabled = true;
   renderCheckStatus("作業を停止しています…");
   render("作業を停止しています…");
 });
@@ -6596,7 +7666,7 @@ function applyTheme() {
   document.documentElement.classList.toggle("dark", dark);
   document.body.classList.toggle("dark", dark);
   const btn = document.getElementById("toggleTheme");
-  if (btn) btn.textContent = dark ? "ライトモード" : "ダークモード";
+  if (btn) btn.textContent = t(dark ? "ライトモード" : "ダークモード");
 }
 document.getElementById("toggleTheme")?.addEventListener("click", () => {
   themeOverride = document.body.classList.contains("dark") ? "light" : "dark";
