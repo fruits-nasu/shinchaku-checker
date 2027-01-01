@@ -6,7 +6,7 @@
 
 **[Chromeウェブストアからインストール](https://chromewebstore.google.com/detail/nohplibjdajonkiabjhnhocnhkflfcpm)**
 
-Chromeウェブストアからインストールすると新しいバージョン自動がインストールされるのでお勧めです。
+Chromeウェブストアからインストールすると、新しいバージョンが自動でインストールされるのでおすすめです。
 
 ---
 - 操作UIを表示した画面です。対象フォルダの切り替えや各種機能にアクセスできます。
